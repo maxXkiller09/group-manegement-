@@ -40,4 +40,42 @@ export const commandModules = [
 {name:"/locks",title:"Active locks dekho",what:"Group ki current locked permissions dikhata hai.",how:"Group mein /locks bhejein.",example:"/locks",access:"admin",action:"settings",routeHint:"Security Center ke Locks section mein active locks dekhein."},
 {name:"/locktypes",title:"Lock types ki list",what:"Available message types ki list dikhata hai.",how:"Group mein /locktypes bhejein.",example:"/locktypes",access:"member",action:"builder"},
 {name:"/nightmode",title:"Night mode ka time set karo",what:"Har din tay time par chune hue message types lock karta hai. Time 24-hour format mein hota hai.",how:"Start time, end time aur types dein; band karne ke liye off; current setting ke liye sirf command.",example:"/nightmode 22:00 07:00 media,url",access:"admin",action:"settings",routeHint:"Security Center ke Night mode section mein schedule dekhein."}]}
+,
+{id:"filters",title:"Filters",icon:"alert",intro:"Kisi keyword par bot ka automatic reply set karein.",commands:[
+{name:"/filter",title:"Naya filter banao",what:"Trigger word ya phrase par bot ka reply set karta hai. Media message bhi save ho sakta hai.",how:"Trigger aur reply likhein; multi-word trigger ko quotes mein rakhein. /addfilter bhi same hai.",example:"/filter hello Hello there!",access:"admin",action:"builder"},
+{name:"/addfilter",title:"Filter add karo",what:"/filter ka alias hai.",how:"Trigger aur reply likhein.",example:"/addfilter hello Hello there!",access:"admin",action:"builder"},
+{name:"/filters",title:"Filters list dekho",what:"Group ke saved filters dikhata hai.",how:"Group mein /filters bhejein.",example:"/filters",access:"member",action:"builder"},
+{name:"/stop",title:"Ek filter hatao",what:"Diye gaye trigger ka automatic reply band karta hai.",how:"Trigger word dein. /rmfilter aur /removefilter bhi same hain.",example:"/stop hello",access:"admin",action:"builder"},
+{name:"/rmfilter",title:"Filter remove karo",what:"/stop ka alias hai.",how:"Trigger word dein.",example:"/rmfilter hello",access:"admin",action:"builder"},
+{name:"/removefilter",title:"Filter delete karo",what:"/stop ka alias hai.",how:"Trigger word dein.",example:"/removefilter hello",access:"admin",action:"builder"},
+{name:"/stopall",title:"Saare filters hatao",what:"Current group ke sabhi filters delete karta hai.",how:"Group mein /stopall bhejein aur confirmation follow karein.",example:"/stopall",access:"owner",action:"builder",caution:"Isse group ke sabhi filters delete ho jayenge."}]},
+{id:"notes",title:"Notes",icon:"alert",intro:"Text, media aur useful information ko keyword se save karein.",commands:[
+{name:"/save",title:"Note save karo",what:"Keyword ke saath text ya replied message save karta hai. Media bhi save ho sakta hai.",how:"Keyword aur text likhein, ya kisi message par reply karke /save bhejein. /addnote bhi same hai.",example:"/save rules Group rules yahan hain",access:"admin",action:"builder"},
+{name:"/addnote",title:"Note add karo",what:"/save ka alias hai.",how:"Keyword aur text dein ya message par reply karein.",example:"/addnote rules Group rules yahan hain",access:"admin",action:"builder"},
+{name:"/get",title:"Saved note kholo",what:"Keyword se saved note bhejta hai.",how:"Note ka keyword dein. #keyword bhi use kar sakte hain.",example:"/get rules",access:"member",action:"builder"},
+{name:"/notes",title:"Notes list dekho",what:"Group ke saved notes ki list dikhata hai. /saved bhi same hai.",how:"Group mein /notes bhejein.",example:"/notes",access:"member",action:"builder"},
+{name:"/saved",title:"Saved notes list",what:"/notes ka alias hai.",how:"Group mein /saved bhejein.",example:"/saved",access:"member",action:"builder"},
+{name:"/clear",title:"Ek note delete karo",what:"Keyword se saved note delete karta hai. /rmnote bhi same hai.",how:"Note ka keyword dein.",example:"/clear rules",access:"admin",action:"builder"},
+{name:"/rmnote",title:"Note remove karo",what:"/clear ka alias hai.",how:"Note ka keyword dein.",example:"/rmnote rules",access:"admin",action:"builder"},
+{name:"/clearall",title:"Saare notes delete karo",what:"Current group ke sabhi saved notes delete karta hai.",how:"Group mein /clearall bhejein aur confirmation follow karein.",example:"/clearall",access:"owner",action:"builder",caution:"Isse group ke sabhi saved notes delete ho jayenge."},
+{name:"/privnote",title:"Notes PM mein bhejo",what:"Notes ko group ke bajay private message mein bhejne ka option set karta hai. /privatenotes bhi same hai.",how:"on ya off likhein.",example:"/privnote on",access:"admin",action:"builder"},
+{name:"/privatenotes",title:"Private notes mode",what:"/privnote ka alias hai.",how:"on ya off likhein.",example:"/privatenotes on",access:"admin",action:"builder"}]},
+{id:"logchannels",title:"Log Channel",icon:"shield",intro:"Admin actions aur bot events ko alag channel mein record karein.",commands:[
+{name:"/setlog",title:"Log channel connect karo",what:"Group ke liye log channel set karta hai.",how:"Channel mein /setlog bhejein, phir us message ko group mein forward karein. PM se group aur channel ka naam de sakte hain.",example:"/setlog",access:"admin",action:"builder"},
+{name:"/unsetlog",title:"Log channel hatao",what:"Group ka connected log channel remove karta hai.",how:"Group mein /unsetlog bhejein.",example:"/unsetlog",access:"admin",action:"builder"},
+{name:"/logchannel",title:"Current log channel dekho",what:"Group ka connected log channel dikhata hai.",how:"Group mein /logchannel bhejein.",example:"/logchannel",access:"member",action:"builder"},
+{name:"/logcategories",title:"Log categories dekho",what:"Available event categories ki list dikhata hai.",how:"Group mein /logcategories bhejein.",example:"/logcategories",access:"member",action:"builder"},
+{name:"/log",title:"Log category on karo",what:"Chuni hui category ke events log channel mein bhejta hai.",how:"Category names dein, jaise admin, user, reports, automated, warns ya joins.",example:"/log admin warns",access:"admin",action:"builder"},
+{name:"/nolog",title:"Log category off karo",what:"Chuni hui category ke event logs band karta hai.",how:"Category names dein.",example:"/nolog settings",access:"admin",action:"builder"}]},
+{id:"rules",title:"Rules",icon:"shield",intro:"Group ke rules save karein aur members ko dikhayein.",commands:[
+{name:"/rules",title:"Group rules dekho",what:"Current group ke saved rules dikhata hai.",how:"Group mein /rules bhejein. PM mein group ka username ya ID pehle dein.",example:"/rules",access:"member",action:"builder"},
+{name:"/setrules",title:"Group rules set karo",what:"Group ke rules text ko save karta hai.",how:"Command ke baad rules likhein ya rules wale message par reply karein.",example:"/setrules Please respect all members.",access:"admin",action:"builder"},
+{name:"/resetrules",title:"Rules reset karo",what:"Saved group rules clear karta hai. /clearrules bhi same hai.",how:"Group mein /resetrules bhejein.",example:"/resetrules",access:"admin",action:"builder"},
+{name:"/clearrules",title:"Rules clear karo",what:"/resetrules ka alias hai.",how:"Group mein /clearrules bhejein.",example:"/clearrules",access:"admin",action:"builder"},
+{name:"/privaterules",title:"Rules PM mein bhejo",what:"Rules ko group ke bajay private message mein bhejne ka option set karta hai.",how:"on ya off likhein.",example:"/privaterules on",access:"admin",action:"builder"},
+{name:"/rulesbtn",title:"Rules button ka text",what:"Private rules link ke button ka custom text set karta hai.",how:"30 characters tak button text dein. /rulesbutton bhi same hai.",example:"/rulesbtn View Rules",access:"admin",action:"builder"},
+{name:"/rulesbutton",title:"Rules button text badlo",what:"/rulesbtn ka alias hai.",how:"30 characters tak button text dein.",example:"/rulesbutton View Rules",access:"admin",action:"builder"},
+{name:"/resetrulesbutton",title:"Rules button reset karo",what:"Button text ko default par wapas karta hai. /resetrulesbtn bhi same hai.",how:"Group mein /resetrulesbutton bhejein.",example:"/resetrulesbutton",access:"admin",action:"builder"},
+{name:"/resetrulesbtn",title:"Rules button reset",what:"/resetrulesbutton ka alias hai.",how:"Group mein /resetrulesbtn bhejein.",example:"/resetrulesbtn",access:"admin",action:"builder"}]}
+
 ];
