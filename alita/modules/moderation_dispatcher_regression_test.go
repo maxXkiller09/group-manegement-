@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/PaulSonOfLars/gotgbot/v2"
+
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 
 	"github.com/divkix/Alita_Robot/alita/db/warns"
@@ -32,6 +34,12 @@ func TestAnonymousAdminMuteAliasesRunAfterProof(t *testing.T) {
 			LoadBotUpdates(dispatcher)
 
 			ctx := newModuleMessageContext(f.bot, f.chat, f.admin, command.text)
+			if command.name == "dmute" {
+				target := gotgbot.User{Id: 42, FirstName: "Member"}
+				ctx.EffectiveMessage.ReplyToMessage = &gotgbot.Message{
+					MessageId: 404, Date: 1, Chat: f.chat, From: &target, Text: "message being muted",
+				}
+			}
 			dispatchAnonymousAdminCommand(t, dispatcher, f, ctx)
 
 			calls := f.client.callsFor("restrictChatMember")
