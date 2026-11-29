@@ -1,6 +1,6 @@
 import { api } from "../api.js?v=2026.11.16-bootfix1";
 import { registerBack, unregisterBack } from "../back.js?v=2026.11.17-backstack1";
-import { createProtectionSetupState, backOneProtectionStep } from "../preset-state.mjs?v=2026.11.18-preset1";
+import { createProtectionSetupState, backOneProtectionStep, withNightModeDisabled } from "../preset-state.mjs?v=2026.11.18-preset1";
 import { clear, loading, onLeave, setHeader, showError, textElement, toast } from "../ui.js?v=2026.11.16-bootfix1";
 
 const PRESETS = {
@@ -8,7 +8,7 @@ const PRESETS = {
     label: "Low Protection",
     description: "Basic control. Kuch automatic protections OFF rahengi.",
     tone: "khula",
-    values: {
+    values: withNightModeDisabled({
       "captcha.enabled": false,
       "antiflood.limit": 10, "antiflood.action": "tmute", "antiflood.action_time": 3600, "antiflood.delete_messages": false,
       "warns.limit": 5, "warns.mode": "tmute", "warns.action_time": 3600, "warns.expiry": 604800,
@@ -16,13 +16,13 @@ const PRESETS = {
       "antispam.spamdb_enabled": false,
       "antispam.probation_enabled": false,
       "reports.enabled": true, "reports.mute_threshold": 0,
-    },
+    }),
   },
   balanced: {
     label: "Balanced - Recommended",
     description: "Daily group ke liye balanced protection.",
     tone: "balanced",
-    values: {
+    values: withNightModeDisabled({
       "captcha.enabled": true, "captcha.mode": "math", "captcha.timeout": 2, "captcha.action": "kick", "captcha.max_attempts": 3,
       "antiflood.limit": 7, "antiflood.action": "tmute", "antiflood.action_time": 3600, "antiflood.delete_messages": true,
       "warns.limit": 3, "warns.mode": "tmute", "warns.action_time": 3600, "warns.expiry": 604800,
@@ -33,13 +33,13 @@ const PRESETS = {
       "antispam.probation_block_forwards": true, "antispam.probation_block_media": false,
       "antispam.probation_notice": false,
       "reports.enabled": true, "reports.mute_threshold": 0,
-    },
+    }),
   },
   strict: {
     label: "Strict Protection",
     description: "Tighter limits aur automatic raid trigger.",
     tone: "sakht",
-    values: {
+    values: withNightModeDisabled({
       "captcha.enabled": true, "captcha.mode": "math", "captcha.timeout": 2, "captcha.action": "kick", "captcha.max_attempts": 2,
       "antiflood.limit": 5, "antiflood.action": "tmute", "antiflood.action_time": 21600, "antiflood.delete_messages": true,
       "warns.limit": 2, "warns.mode": "tmute", "warns.action_time": 21600, "warns.expiry": 259200,
@@ -50,7 +50,7 @@ const PRESETS = {
       "antispam.probation_block_forwards": true, "antispam.probation_block_media": false,
       "antispam.probation_notice": false,
       "reports.enabled": true, "reports.mute_threshold": 0,
-    },
+    }),
   },
 };
 
@@ -59,6 +59,7 @@ const PRESETS = {
 // caller+bot admin for every field; RestrictUser adds caller can_restrict_members;
 // Restrict adds both caller and bot can_restrict_members.
 const FIELD_RIGHTS = Object.freeze({
+  "nightmode.enabled": "AdminBot",
   "captcha.enabled": "AdminBot",
   "captcha.mode": "Admin",
   "captcha.timeout": "Admin",
@@ -96,9 +97,11 @@ const GROUPS = [
   { key: "antispam", label: "SPAM DATABASE", description: "Known spammer database check." },
   { key: "probation", label: "PROBATION", description: "Naye members ke initial messages par limits." },
   { key: "reports", label: "REPORTS", description: "Member reports aur automatic mute threshold." },
+  { key: "nightmode", label: "NIGHT MODE", description: "Preset apply karte waqt Night Mode OFF rahega." },
 ];
 
 const LABELS = {
+  "nightmode.enabled": "Night Mode",
   "captcha.enabled": "Captcha",
   "captcha.mode": "Captcha type",
   "captcha.timeout": "Answer time",
@@ -181,7 +184,7 @@ function showValue(key, value) {
 function lessProtection(key, before, after) {
   if (typeof before === "boolean" && typeof after === "boolean") {
     if (before && !after && [
-      "captcha.enabled", "antiflood.delete_messages", "antispam.spamdb_enabled",
+      "nightmode.enabled", "captcha.enabled", "antiflood.delete_messages", "antispam.spamdb_enabled",
       "antispam.spamdb_cas", "antispam.probation_enabled", "antispam.probation_block_links",
       "antispam.probation_block_forwards", "antispam.probation_block_media", "reports.enabled",
     ].includes(key)) return true;
@@ -323,6 +326,7 @@ function fieldGroup(key) {
   if (key.startsWith("antispam.probation_")) return "probation";
   if (key.startsWith("antispam.spamdb_")) return "antispam";
   if (key.startsWith("reports.")) return "reports";
+  if (key.startsWith("nightmode.")) return "nightmode";
   return "other";
 }
 
@@ -353,6 +357,7 @@ function descriptionFor(key, value) {
     "antispam.probation_block_media": value ? "Probation mein media block hoga." : "Probation mein media allowed hoga.",
     "antispam.probation_notice": value ? "Member ko probation notice milega." : "Probation notice nahi bheja jayega.",
     "reports.enabled": value ? "Members report bhej sakenge." : "Reports band rahenge.",
+    "nightmode.enabled": value ? "Night Mode active rahega." : "Preset apply hone ke baad Night Mode band rahega.",
     "reports.mute_threshold": value === 0 ? "Automatic report-mute threshold OFF rahega." : value + " reports par auto-mute trigger hoga.",
   };
   if (key === "antiflood.limit") {
