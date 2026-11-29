@@ -90,6 +90,6 @@ test("every protection preset explicitly turns Night Mode off", () => {
 
 test("the Protection Setup screen wires Night Mode OFF into all three real presets", () => {
   const source = readFileSync(new URL("../web/screens/protection-setup.js", import.meta.url), "utf8");
-  assert.equal((source.split("values: withNightModeDisabled({").length - 1, 3);
+  assert.equal(source.split("values: withNightModeDisabled({").length - 1, 3);
   assert.match(source, /Night Mode har preset mein OFF hoga/);
 });
