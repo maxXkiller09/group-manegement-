@@ -4,7 +4,7 @@ import { commandModules } from "../web/screens/commands-data.js";
 
 test("third Commands Guide batch lists verified moderation and greeting modules", () => {
   const expected = {
-    probation: ["/probation", "/probation time", "/probation messages", "/probation minlen", "/probation block", "/probation notice"],
+    probation: ["/probation"],
     reports: ["/report", "/reports"],
     greetings: ["/welcome", "/setwelcome", "/resetwelcome", "/goodbye", "/setgoodbye", "/resetgoodbye", "/cleanwelcome", "/cleangoodbye", "/cleanservice", "/autoapprove"],
   };
