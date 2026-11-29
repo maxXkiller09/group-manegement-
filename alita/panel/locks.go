@@ -10,10 +10,10 @@ import (
 )
 
 type panelLocksResponse struct {
-	Types          []string   `json:"types"`
-	Locked         []string   `json:"locked"`
-	ReadOnly       bool       `json:"read_only"`
-	ReadOnlyReason string     `json:"read_only_reason"`
+	Types          []string    `json:"types"`
+	Locked         []string    `json:"locked"`
+	ReadOnly       bool        `json:"read_only"`
+	ReadOnlyReason string      `json:"read_only_reason"`
 	Rights         *chatRights `json:"rights"`
 }
 
