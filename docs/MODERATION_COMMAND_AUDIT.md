@@ -23,18 +23,19 @@
 | Reply target resolution | `moderation_test.go`, ban/mute/warn command tests | Present |
 | Numeric ID / username target | `warns_extraction_matrix_test.go`; ban target matrix | Present for inspected flows; do not infer every alias shares identical parsing without dispatcher-level assertions |
 | Member / non-member | `nonmember_moderation_test.go`, ban/warn non-member matrices | Present |
-| Anonymous admin invoking moderation | `bans_command_test.go` proof-keyboard and anonymous-admin kick tests | Present for tested paths; confirm all command aliases in follow-up execution |
+| Anonymous admin invoking moderation | `bans_command_test.go`: proof-keyboard for `/ban`; proof replay for `/kick` and `/dkick`; `bot_updates_test.go`: end-to-end `/ban` confirmation, wrong-chat rejection, and confirming-admin attribution | Shared command permission wrapper is used across handlers, but dispatcher-level proof/replay coverage is not established for every ban/mute/warn alias. Add targeted coverage before claiming full alias parity |
 | Anonymous channel-post target | Ban/warn anonymous-channel tests | Present; this is distinct from an anonymous admin command sender |
 | Bot / creator / protected-admin targets | Ban/mute/warn target validation tests | Present in multiple command paths |
 | Timed variants | `/tban`, `/tmute`, timed warn mode tests | Present |
 | Callback authorization and malformed payloads | Ban/restrict/unrestrict/warn callback tests | Present |
 | PM commands and connected/named group context | PM group moderation, ban, mute and warn tests | Present in testtools-tagged suite |
-| Forum topic / message-thread context | Topic-root and callback context tests exist elsewhere; no single moderation-family matrix proves every moderation command preserves forum topic context | Needs targeted confirmation |
+| Forum topic / message-thread context | `alita/utils/extraction/extraction_test.go` `TestExtractUserAndTextInForumTopic` verifies implicit topic-root replies are not treated as user targets and ordinary topic replies are; `moderation.go` builds its `Reply` through `extraction.UserReply` | Extraction-level behavior is covered. A direct moderation-dispatcher test for `/ban`/`/mute`/`/warn` in a topic is not present in the inspected moderation tests; add targeted integration coverage if forum-specific command behavior changes |
 | Anonymous target / SenderChat reply | Warn channel-post refusal and ban anonymous-channel tests | Present in selected flows; verify every destructive alias before claiming universal parity |
 
 ## Test execution notes
 
 - `alita/modules/pm_group_moderation_matrix_test.go` has the build constraint `//go:build testtools`.
+- CI run #455 for this PR is currently in progress; do not count it as passed until all required jobs complete.
 - CI's four test shards call `scripts/test_shard.sh`; that script invokes `make test`. The Makefile's `test` target explicitly runs `go test -tags testtools -json -race ... ./...`. Therefore the PM moderation matrix is included in the CI test shards (subject to the shard completing successfully).
 - PostgreSQL Integrity also uses `-tags testtools`, but its dedicated invocation filters to `TestRepositoryMigrationChain` in `./alita/db/migrations`; that step is not the module moderation matrix.
 - This audit was produced by source inspection. No local test command was run in this environment.
@@ -43,8 +44,8 @@
 
 ## Remaining verification work
 
-1. Confirm dispatcher-level coverage for anonymous-admin invocations across every destructive command family, distinguishing them from SenderChat/channel targets.
-2. Verify forum-topic reply context for moderation commands that reply to or edit a source message.
+1. Add dispatcher-level anonymous-admin proof/replay coverage for representative ban, mute and warn commands; distinguish the anonymous command sender from a SenderChat/channel target.
+2. Add at least one moderation-dispatcher regression test for topic-root implicit replies, confirming they do not become a moderation target; extraction-level coverage already exists.
 3. Review each command alias against its registered dispatcher handler, not just helper-level tests.
 4. Run the full applicable CI suite and record exact run IDs, jobs and conclusions.
 5. Perform manual Telegram verification for real permissions, anonymous admin identity, channel posts, forum topics, PM group connection and callback behavior.
