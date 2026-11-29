@@ -6,7 +6,7 @@ test("second Commands Guide batch lists verified security modules", () => {
   const expected = {
     antiflood: ["/flood", "/setflood", "/setfloodmode", "/delflood"],
     antiraid: ["/antiraid", "/raidtime", "/raidactiontime", "/autoantiraid"],
-    captcha: ["/captcha", "/captchamode", "/captchajoin", "/captchatime", "/captchaaction", "/captchamaxattempts"],
+    captcha: ["/captcha", "/captchamode", "/captchajoin", "/captchatime", "/captchaaction", "/captchamaxattempts", "/captchapending", "/captchaclear"],
     spamdb: ["/spamdb"],
   };
 
