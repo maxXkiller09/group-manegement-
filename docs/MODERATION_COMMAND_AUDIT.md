@@ -34,20 +34,20 @@
 
 ## Test execution notes
 
-- `alita/modules/pm_group_moderation_matrix_test.go` has the build constraint `//go:build testtools`. Ordinary `go test ./...` does not include it unless the CI job explicitly supplies `-tags=testtools`.
-- PM-specific files also include `pm_group_bans_test.go`, `pm_group_mute_test.go`, and PM warn tests; check their build constraints before counting them as executed in a particular CI run.
+- `alita/modules/pm_group_moderation_matrix_test.go` has the build constraint `//go:build testtools`.
+- CI's four test shards call `scripts/test_shard.sh`; that script invokes `make test`. The Makefile's `test` target explicitly runs `go test -tags testtools -json -race ... ./...`. Therefore the PM moderation matrix is included in the CI test shards (subject to the shard completing successfully).
+- PostgreSQL Integrity also uses `-tags testtools`, but its dedicated invocation filters to `TestRepositoryMigrationChain` in `./alita/db/migrations`; that step is not the module moderation matrix.
 - This audit was produced by source inspection. No local test command was run in this environment.
 - GitHub Actions results must be checked for the exact PR head commit. A passing ordinary test shard does not prove a testtools-tagged matrix ran.
 - No test should be weakened or removed to make CI green. Add only regression cases that demonstrate a missing behavior.
 
 ## Remaining verification work
 
-1. Inspect CI workflow commands and record whether `testtools` is executed in a dedicated job.
-2. Add/confirm dispatcher-level coverage for anonymous-admin invocations across every destructive command family, distinguishing them from SenderChat/channel targets.
-3. Verify forum-topic reply context for moderation commands that reply to or edit a source message.
-4. Review each command alias against its registered dispatcher handler, not just helper-level tests.
-5. Run the full applicable CI suite and record exact run IDs, jobs and conclusions.
-6. Perform manual Telegram verification for real permissions, anonymous admin identity, channel posts, forum topics, PM group connection and callback behavior.
+1. Confirm dispatcher-level coverage for anonymous-admin invocations across every destructive command family, distinguishing them from SenderChat/channel targets.
+2. Verify forum-topic reply context for moderation commands that reply to or edit a source message.
+3. Review each command alias against its registered dispatcher handler, not just helper-level tests.
+4. Run the full applicable CI suite and record exact run IDs, jobs and conclusions.
+5. Perform manual Telegram verification for real permissions, anonymous admin identity, channel posts, forum topics, PM group connection and callback behavior.
 
 ## Explicit limitations
 
