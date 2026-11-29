@@ -127,7 +127,7 @@ func TestModerationDispatcherTopicRootDoesNotDeleteTopicCreationMessage(t *testi
 	dispatcher := ext.NewDispatcher(&ext.DispatcherOpts{MaxRoutines: -1})
 	LoadBans(dispatcher)
 
-	ctx := sentInTopic(newModuleMessageContext(f.bot, f.chat, f.admin, "/dban 42"), nil)
+	ctx := sentInTopic(newModuleMessageContext(f.bot, f.chat, f.admin, "/dban"), nil)
 	if err := dispatcher.ProcessUpdate(f.bot, ctx.Update, nil); err != nil {
 		t.Fatalf("ProcessUpdate(/dban) error = %v", err)
 	}
