@@ -66,11 +66,11 @@ func TestGetLocksIsReadOnlyForMembers(t *testing.T) {
 
 func TestUpdateLocksValidatesWholeRequestBeforeWriting(t *testing.T) {
 	for name, payload := range map[string]string{
-		"unknown type": `{"changes":{"unknown":true}}`,
-		"wrong type":   `{"changes":{"url":"true"}}`,
-		"null value":   `{"changes":{"url":null}}`,
+		"unknown type":            `{"changes":{"unknown":true}}`,
+		"wrong type":              `{"changes":{"url":"true"}}`,
+		"null value":              `{"changes":{"url":null}}`,
 		"mixed valid and invalid": `{"changes":{"url":true,"unknown":false}}`,
-		"empty changes": `{"changes":{}}`,
+		"empty changes":            `{"changes":{}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			fixture, chatID := newSettingsFixture(t)
