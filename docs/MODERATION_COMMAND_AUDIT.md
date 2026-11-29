@@ -35,12 +35,19 @@
 ## Test execution notes
 
 - `alita/modules/pm_group_moderation_matrix_test.go` has the build constraint `//go:build testtools`.
-- CI run #455 for this PR is currently in progress; do not count it as passed until all required jobs complete.
+- GitHub Actions CI run `46262507812` completed successfully on PR head `0bcd1ffbb716ec646fb7f91bcdb96fe3be8a291c`: all four test shards, Test Suite, PostgreSQL Integrity, Build Verification, Code Quality, Security Scanning, Formal Models, Docker Build Test, Docs & Translations, and CI Success passed. Docker image publishing was skipped.
 - CI's four test shards call `scripts/test_shard.sh`; that script invokes `make test`. The Makefile's `test` target explicitly runs `go test -tags testtools -json -race ... ./...`. Therefore the PM moderation matrix is included in the CI test shards (subject to the shard completing successfully).
 - PostgreSQL Integrity also uses `-tags testtools`, but its dedicated invocation filters to `TestRepositoryMigrationChain` in `./alita/db/migrations`; that step is not the module moderation matrix.
 - This audit was produced by source inspection. No local test command was run in this environment.
-- GitHub Actions results must be checked for the exact PR head commit. A passing ordinary test shard does not prove a testtools-tagged matrix ran.
+- GitHub Actions results were checked against the exact PR head commit `0bcd1ffbb716ec646fb7f91bcdb96fe3be8a291c`. The four shards use `make test` with `-tags testtools`, so the PM moderation matrix is included.
 - No test should be weakened or removed to make CI green. Add only regression cases that demonstrate a missing behavior.
+
+## Dispatcher registration cross-check
+
+- `LoadBans` registers `/ban`, `/sban`, `/tban`, `/dban`, `/unban`, `/kick`, `/dkick`, `/skick`, `/restrict`, and `/unrestrict` through `helpers.WrapCommand` and `pipelineHandler`.
+- `LoadMutes` registers `/mute`, `/smute`, `/tmute`, `/dmute`, and `/unmute` through the same wrapper.
+- `LoadWarns` registers `/warn`, `/swarn`, `/dwarn`, `/warns`, warn-removal/reset commands, and warn settings through the same wrapper.
+- The shared wrapper proves the same permission-check pipeline is installed, but it does not prove each command's anonymous-admin proof/replay target extraction or side effects; representative alias-level tests remain necessary.
 
 ## Remaining verification work
 
