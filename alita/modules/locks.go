@@ -93,7 +93,6 @@ var (
 		"previews": PREVIEW,
 		"all":      message.All,
 	}
-
 )
 
 func (moduleStruct) getLockMapAsArray() []string {
