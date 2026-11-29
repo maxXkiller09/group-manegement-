@@ -574,7 +574,7 @@ export async function renderProtectionSetup(root, chatID, chat = {}) {
     }
     root.append(choices);
 
-    root.append(textElement("p", "Welcome settings, welcome text, Night mode aur Locks is preset se unchanged rahenge.", "ng-setup-footnote"));
+    root.append(textElement("p", "Welcome settings, welcome text aur Locks unchanged rahenge. Night Mode har preset mein OFF hoga.", "ng-setup-footnote"));
     root.append(textElement("p", "Locks ke liye Security Center ya /lock command use karo.", "ng-setup-footnote"));
     actionBar(root, [
       { label: "Back", variant: "secondary", onClick: wizardBack },
