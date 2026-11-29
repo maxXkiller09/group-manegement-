@@ -6,7 +6,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/divkix/Alita_Robot/alita/db/lang"
 	"github.com/divkix/Alita_Robot/alita/db/locks"
+	"github.com/divkix/Alita_Robot/alita/locktypes"
 	"github.com/divkix/Alita_Robot/alita/db/models"
 	"github.com/divkix/Alita_Robot/alita/i18n"
 	"github.com/divkix/Alita_Robot/alita/utils/actionlog"
@@ -94,30 +94,10 @@ var (
 		"all":      message.All,
 	}
 
-	cachedLockTypes     []string
-	cachedLockTypesOnce sync.Once
 )
 
 func (moduleStruct) getLockMapAsArray() []string {
-	cachedLockTypesOnce.Do(func() {
-		tmpMap := make(map[string]filters.Message, len(lockMap)+len(restrMap))
-
-		for r, rk := range restrMap {
-			tmpMap[r] = rk
-		}
-		for l, lk := range lockMap {
-			tmpMap[l] = lk
-		}
-
-		lockTypes := make([]string, 0, len(tmpMap))
-		for k := range tmpMap {
-			lockTypes = append(lockTypes, k)
-		}
-		slices.Sort(lockTypes)
-		cachedLockTypes = lockTypes
-	})
-
-	return cachedLockTypes
+	return locktypes.All()
 }
 
 func (moduleStruct) buildLockTypesMessage(ctx *ext.Context, chatID int64) (res string) {
