@@ -125,6 +125,8 @@ func (p *Panel) routes() {
 	p.mux.HandleFunc("GET /panel/api/v1/chats/{id}", p.handleChat)
 	p.mux.HandleFunc("GET /panel/api/v1/chats/{id}/settings", p.handleSettings)
 	p.mux.HandleFunc("PATCH /panel/api/v1/chats/{id}/settings", p.handleUpdateSettings)
+	p.mux.HandleFunc("GET /panel/api/v1/chats/{id}/locks", p.handleGetLocks)
+	p.mux.HandleFunc("PATCH /panel/api/v1/chats/{id}/locks", p.handleUpdateLocks)
 
 	for _, kind := range listKinds {
 		base := "/panel/api/v1/chats/{id}/" + string(kind)
