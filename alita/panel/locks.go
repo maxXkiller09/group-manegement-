@@ -105,8 +105,10 @@ func (p *Panel) handleUpdateLocks(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(fieldErrors) > 0 {
 		writeJSON(w, http.StatusBadRequest, locksPatchResponse{
-			Error: &apiError{Code: "invalid_locks", Message: "one or more lock changes are invalid"},
-			Errors: fieldErrors, Saved: []string{}, Failed: map[string]string{},
+			Error:  &apiError{Code: "invalid_locks", Message: "one or more lock changes are invalid"},
+			Errors: fieldErrors,
+			Saved:  []string{},
+			Failed: map[string]string{},
 		})
 		return
 	}
