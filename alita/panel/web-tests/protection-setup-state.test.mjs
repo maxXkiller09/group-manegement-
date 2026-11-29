@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import {
   DEFAULT_PROTECTION_PRESET,
   backOneProtectionStep,
@@ -84,4 +85,11 @@ test("every protection preset explicitly turns Night Mode off", () => {
     assert.equal(applied["nightmode.enabled"], false);
     assert.notEqual(values, applied);
   }
+});
+
+
+test("the Protection Setup screen wires Night Mode OFF into all three real presets", () => {
+  const source = readFileSync(new URL("../web/screens/protection-setup.js", import.meta.url), "utf8");
+  assert.equal((source.match(/values: withNightModeDisabled\\(\\{/g) || []).length, 3);
+  assert.match(source, /Night Mode har preset mein OFF hoga/);
 });
