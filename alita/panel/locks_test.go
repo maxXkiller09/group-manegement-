@@ -4,7 +4,7 @@ package panel
 
 import (
 	"encoding/json"
-	"fmt"
+	"slices"
 	"net/http"
 	"strconv"
 	"testing"
@@ -176,6 +176,6 @@ func TestLockTypesAllowlistIsSortedAndUnique(t *testing.T) {
 		}
 	}
 	if len(types) == 0 {
-		t.Fatal(fmt.Sprint("lock type allowlist is empty"))
+		t.Fatal("lock type allowlist is empty")
 	}
 }
