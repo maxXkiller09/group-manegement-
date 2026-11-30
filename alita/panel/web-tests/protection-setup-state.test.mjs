@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import {
   DEFAULT_PROTECTION_PRESET,
   backOneProtectionStep,
+  withNightModeDisabled,
   createProtectionSetupState,
 } from "../web/preset-state.mjs";
 import { classifyGroupAccess, singleEligibleGroup, GROUP_ACCESS_CACHE_MS } from "../web/group-access.mjs";
@@ -70,4 +72,24 @@ test("one eligible group auto-selects only after all candidates are known", () =
   assert.equal(singleEligibleGroup([full, limitedAdmin]), null);
   assert.equal(singleEligibleGroup([full, { chat: { id: "-1004" }, access: classifyGroupAccess(null) }]), null);
   assert.equal(singleEligibleGroup([full, { chat: { id: "-1005" }, access: { status: "checking" } }]), null);
+});
+
+
+test("every protection preset explicitly turns Night Mode off", () => {
+  for (const values of [
+    { "captcha.enabled": false },
+    { "captcha.enabled": true, "antiflood.limit": 7 },
+    { "captcha.enabled": true, "antiflood.limit": 5 },
+  ]) {
+    const applied = withNightModeDisabled(values);
+    assert.equal(applied["nightmode.enabled"], false);
+    assert.notEqual(values, applied);
+  }
+});
+
+
+test("the Protection Setup screen wires Night Mode OFF into all three real presets", () => {
+  const source = readFileSync(new URL("../web/screens/protection-setup.js", import.meta.url), "utf8");
+  assert.equal(source.split("values: withNightModeDisabled({").length - 1, 3);
+  assert.match(source, /Night Mode har preset mein OFF hoga/);
 });

@@ -11,3 +11,8 @@ export function backOneProtectionStep(state) {
   state.step -= 1;
   return true;
 }
+
+// Preset application always turns Night Mode off; it does not change the saved schedule or lock types.
+export function withNightModeDisabled(values) {
+  return { ...values, "nightmode.enabled": false };
+}
