@@ -1,6 +1,6 @@
 # NexGuard Moderation Command Audit
 
-> Scope: source/test inventory against `main` at `b4c6ba96a47fa88d37130327e1862abdcc8c137f`, plus the regression tests proposed in DRAFT PR #70. This is a test-coverage map, not proof of live Telegram behavior. PR #70 is not merged; its CI results are recorded below separately.
+> Scope: source/test inventory against `main` at `6abb2be0ccbe531ca8fdbacafc49472de598ea96`. PR #70 is merged; PR #78 adds further anonymous-admin ban/kick dispatcher tests but remains DRAFT pending CI. This is a test-coverage map, not proof of live Telegram behavior.
 
 ## Command coverage inventory
 
@@ -23,13 +23,13 @@
 | Reply target resolution | `moderation_test.go`, ban/mute/warn command tests | Present |
 | Numeric ID / username target | `warns_extraction_matrix_test.go`; ban target matrix | Present for inspected flows; do not infer every alias shares identical parsing without dispatcher-level assertions |
 | Member / non-member | `nonmember_moderation_test.go`, ban/warn non-member matrices | Present |
-| Anonymous admin invoking moderation | Existing `bans_command_test.go` and `bot_updates_test.go` coverage for `/ban`, `/kick`, `/dkick`; DRAFT PR #70 adds dispatcher proof/replay assertions for `/mute`, `/smute`, `/tmute`, `/dmute`, `/warn`, `/swarn`, and `/dwarn` | PR #70 covers all mute and warn aliases at dispatcher level, but does not establish dispatcher-level parity for every ban alias. Keep the remaining alias review explicit; do not infer parity from shared wrappers |
+| Anonymous admin invoking moderation | Existing `bans_command_test.go` and `bot_updates_test.go` coverage for `/ban`, `/kick`, `/dkick`; PR #70 adds and merges dispatcher proof/replay assertions for `/mute`, `/smute`, `/tmute`, `/dmute`, `/warn`, `/swarn`, and `/dwarn` | PR #70 covers all mute and warn aliases at dispatcher level. PR #78 adds DRAFT dispatcher replay cases for `/ban`, `/sban`, `/tban`, `/dban`, `/unban`, and `/skick`; CI is pending, so these additions are not yet verified. Existing `/kick` and `/dkick` evidence remains in earlier tests; keep alias-level gaps explicit |
 | Anonymous channel-post target | Ban/warn anonymous-channel tests | Present; this is distinct from an anonymous admin command sender |
 | Bot / creator / protected-admin targets | Ban/mute/warn target validation tests | Present in multiple command paths |
 | Timed variants | `/tban`, `/tmute`, timed warn mode tests | Present |
 | Callback authorization and malformed payloads | Ban/restrict/unrestrict/warn callback tests | Present |
 | PM commands and connected/named group context | PM group moderation, ban, mute and warn tests | Present in testtools-tagged suite |
-| Forum topic / message-thread context | Extraction-level test `TestExtractUserAndTextInForumTopic`; DRAFT PR #70 adds dispatcher tests for topic-root implicit replies through `/ban`, `/mute`, `/warn`, and guards `/dban` from deleting the topic-creation message | Dispatcher regression tests are present in PR #70 but remain unmerged. They prove no moderation action is applied to the topic creator in these cases; live Telegram forum behavior remains unverified |
+| Forum topic / message-thread context | Extraction-level test `TestExtractUserAndTextInForumTopic`; PR #70 merged dispatcher tests for topic-root implicit replies through `/ban`, `/mute`, `/warn`, and guards `/dban` from deleting the topic-creation message | Dispatcher regression tests from PR #70 are merged. They prove no moderation action is applied to the topic creator in these cases; live Telegram forum behavior remains unverified |
 | Anonymous target / SenderChat reply | Warn channel-post refusal and ban anonymous-channel tests | Present in selected flows; verify every destructive alias before claiming universal parity |
 
 ## Test execution notes
@@ -40,7 +40,7 @@
 - PostgreSQL Integrity also uses `-tags testtools`, but its dedicated invocation filters to `TestRepositoryMigrationChain` in `./alita/db/migrations`; that step is not the module moderation matrix.
 - This audit was produced by source inspection. No local test command was run in this environment.
 - Baseline audit CI run `46262507812` was checked against its exact PR head commit `0bcd1ffbb716ec646fb7f91bcdb96fe3be8a291c`. The four shards use `make test` with `-tags testtools`, so the PM moderation matrix is included.
-- DRAFT PR #70 head `39b01bbb5a1c4454c7afca132f3e21a00bbc8ced`: GitHub Actions CI run `46301091977` completed successfully, including Test Suite, shards 0–3, Code Quality, Build Verification, Docker Build Test, Docs & Translations, Formal Models, PostgreSQL Integrity, and Security Scanning. Documentation workflow `46301092040` also succeeded. Docker image publishing was skipped. These results apply to the PR head, not to live Telegram.
+- PR #70 head `39b01bbb5a1c4454c7afca132f3e21a00bbc8ced`: GitHub Actions CI run `46301091977` completed successfully, including Test Suite, shards 0–3, Code Quality, Build Verification, Docker Build Test, Docs & Translations, Formal Models, PostgreSQL Integrity, and Security Scanning. Documentation workflow `46301092040` also succeeded. Docker image publishing was skipped. These results apply to the PR head, not to live Telegram.
 - No test should be weakened or removed to make CI green. Add only regression cases that demonstrate a missing behavior.
 
 ## Dispatcher registration cross-check
@@ -52,11 +52,12 @@
 
 ## Remaining verification work
 
-1. DRAFT PR #70 adds dispatcher-level anonymous-admin proof/replay tests for all mute and warn aliases, and topic-root regressions for `/ban`, `/mute`, `/warn`, and `/dban`. Merge is not authorized; the tests remain pending review/merge.
-2. Review remaining ban/kick/unban/restrict aliases against their registered dispatcher handlers and add only demonstrated gaps, distinguishing anonymous command senders from SenderChat/channel targets.
-3. Reconcile reply, username, numeric ID, member/non-member, bot/creator/protected-admin, timed variants, callbacks, and PM variants against the actual registered handlers; do not claim universal alias parity from helper-level tests alone.
-4. Run the full applicable CI suite on the final PR head and record exact run IDs, jobs and conclusions.
-5. Perform manual Telegram verification for real permissions, anonymous admin identity, channel posts, forum topics, PM group connection and callback behavior.
+1. PR #70's dispatcher-level anonymous-admin proof/replay tests for all mute and warn aliases and topic-root regressions for `/ban`, `/mute`, `/warn`, and `/dban` are merged.
+2. DRAFT PR #78 adds dispatcher replay cases for `/ban`, `/sban`, `/tban`, `/dban`, `/unban`, and `/skick`. Its CI run `46492989170` is still in progress (Code Quality, Formal Models, Security Scanning, Docs & Translations, Build Verification, PostgreSQL Integrity, Docker Build, and test shards 0, 2, 3 passed; test shard 1 is running). Keep it DRAFT until the full run completes and the diff is reviewed.
+3. After PR #78 verification, review remaining `/kick`, `/dkick`, `/restrict`, and `/unrestrict` paths against registered handlers; add only demonstrated gaps, distinguishing anonymous command senders from SenderChat/channel targets.
+4. Reconcile reply, username, numeric ID, member/non-member, bot/creator/protected-admin, timed variants, callbacks, and PM variants against the actual registered handlers; do not claim universal alias parity from helper-level tests alone.
+5. Run the full applicable CI suite on the final PR head and record exact run IDs, jobs and conclusions.
+6. Perform manual Telegram verification for real permissions, anonymous admin identity, channel posts, forum topics, PM group connection and callback behavior.
 
 ## Explicit limitations
 
