@@ -8,7 +8,7 @@ GitHub Issues are disabled for this repository (GitHub API 410). This file is th
 - [x] PR #71 — Night Mode OFF in every Protection Setup preset; merged.
 - [x] PR #75 — complete Commands Guide catalog integration; merged.
 - [x] PR #76 — Mini App feature-parity audit documentation; merged.
-- [ ] PR #78 — anonymous-admin ban/kick alias dispatcher matrix (`/ban`, `/sban`, `/tban`, `/dban`, `/unban`, `/skick`); DRAFT. CI run `46492989170` passed (Test Suite, shards 0–3, Code Quality, Formal Models, Security, Docs, Build, PostgreSQL, Docker, CI Success); Publish Docker Images skipped. Review/merge and live Telegram verification remain pending.
+- [ ] PR #78 — anonymous-admin ban/kick alias dispatcher matrix (`/ban`, `/sban`, `/tban`, `/dban`, `/unban`, `/skick`) plus `/restrict` and `/unrestrict` proof-menu checks; DRAFT. Latest head `d292b7687cac79de3164848e9fb353e50815fe78`: CI run `46727767425` and Documentation run `46727767205` both passed. Review/merge and live Telegram verification remain pending. Restrict/unrestrict tests prove the confirmation menu appears without applying an action before selection; they do not exercise the selected callback.
 - [!] PR #77 — typed Mini App locks API remains DRAFT after three CI attempts due gofmt/lint blocker; do not retry without explicit authorization.
 
 
@@ -30,14 +30,14 @@ The primary product goals are **more active users, more connected groups, and be
 ### Remaining v1.0 product gates
 
 - [!] Group-to-supergroup migration: PR #65 reached the three-attempt stop rule (complexity 36 > 20). Keep that PR DRAFT; do not retry it. A revised migration design must preserve all FK and non-FK chat references, retain source data on ambiguous collisions, and be separately authorized.
-- [ ] R2 performance measurement: PR #80 adds update-processing latency histogram and startup-duration gauge. CI run #46727081840 and Docs run #46727081966 were still running at the last inspection. No live p50/p95 baseline or performance improvement is claimed. Metrics remain protected by the existing METRICS_AUTH_TOKEN.
+- [ ] R2 performance measurement: PR #80 adds update-processing latency histogram and startup-duration gauge. CI run `46727081840` and Documentation run `46727081966` both passed on head `ec9cc2512340e5b9f3d3d695c0513d55ed0b3008`. PR remains DRAFT and unmerged; live metrics scraping and p50/p95 baseline are not verified. No performance improvement is claimed. Metrics remain protected by the existing METRICS_AUTH_TOKEN.
 - [ ] R3 saved custom security presets: private per creator and group, maximum 3 per creator/group, additive schema/API, settings-declaration validation, current Telegram rights checks, preview/diff, apply and verified Undo. PR #55's built-in presets do not satisfy this gate.
 - [ ] R5 owner log/broadcast: implementation is merged through PRs #56/#58/#63. Real Telegram checks remain: owner-only command access, non-owner rejection, log-group setup, preview/cancel/confirm, delivery to active groups, failed/inactive destinations, progress/counts and message-free audit.
 - [ ] R6 Mini App parity: PR #76 is an inventory only. Complete the remaining Home/Groups/Overview/Security/Moderation/Content Tools/Activity/Commands/Account flows, stale-access/error/empty/loading states, safe BackButton behavior and real-device QA.
 - [ ] Retention: add aggregate D1/D7 returning-member measurements. Referral counts and join totals are acquisition metrics, not retention.
 - [ ] Welcome text editor and typed lock API; PR #77 remains DRAFT after its three-attempt gofmt/lint stop rule. Do not retry that PR.
 - [ ] Goodbye default OFF for new groups only; preserve existing group settings.
-- [ ] Complete the full moderation command matrix, including remaining dispatcher-level alias gaps; PR #78 has new tests for anonymous-admin ban/kick and restrict/unrestrict replay, with its updated CI still pending.
+- [ ] Complete the full moderation command matrix. PR #78 CI is green on its latest head; it tests ban/kick aliases after anonymous-admin proof and checks restrict/unrestrict confirmation menus before callback selection. Remaining `/kick` and `/dkick` alias-level proof/replay, selected restrict/unrestrict callback paths, and full target-source combinations still require review.
 - [ ] Live Telegram verification: add/remove/re-add discovery, referral attribution, anonymous admin, SenderChat/channel-post target rejection, forum topics, moderation callbacks, owner log/broadcast, and member/non-member Mini App permissions.
 - [ ] Real-device Mini App QA at 320/360/390/412px, light/dark, landscape, keyboard/safe-area, long names, empty/error/loading and slow network. Static CI is not Telegram WebView verification.
 
@@ -48,7 +48,7 @@ The primary product goals are **more active users, more connected groups, and be
 - [!] Group → supergroup migration: PR #65 DRAFT, unmerged, undeployed after 3 CI attempts. Latest run #417 failed complexity guard in `MigrateChatID` (36 > 20). No test weakened; refactor blocker recorded in PR #65.
 - [x] PR B — non-member mute/unmute/restrict responses: PR #66, commit `bff63ef51e70f8812c19c398709ad8c319080ae4`; CI #434 green; Render deploy `dep-dc5i3lmtlv9c739e54pg` LIVE. Telegram behavior not verified.
 - [x] PR C — Mini App direct actions use shared username/numeric resolver and live rights checks: PR #67 merged at `11f348ca58591b94fb7b708b40e610fb98a1769c`; includes NexGuard DB-first username lookup, private-user-only Telegram fallback, numeric IDs, bot/creator protection, and live caller/bot permission tests. CI passed. Telegram behavior not verified.
-- [ ] Full moderation command test matrix and command audit table; PR #70 is merged and PR #78 CI is green; review/merge remains pending. Reconcile remaining `/kick`, `/dkick`, `/restrict`, `/unrestrict` coverage for reply, username, numeric ID, member/non-member, anonymous admin, bot/channel/creator protection, timed variants, callbacks and PM variants. Add only demonstrated missing regression cases; reduce unnecessary Telegram calls only when tests prove a redundant lookup.
+- [ ] Full moderation command test matrix and command audit table; PR #70 is merged and PR #78 CI is green; review/merge remains pending. Reconcile remaining `/kick`, `/dkick` alias-level proof/replay and selected `/restrict`/`/unrestrict` callback behavior for reply, username, numeric ID, member/non-member, anonymous admin, bot/channel/creator protection, timed variants, callbacks and PM variants. Add only demonstrated missing regression cases; reduce unnecessary Telegram calls only when tests prove a redundant lookup.
 - [ ] Protection Setup presets, lazy group chooser, rights-aware apply, diff/Undo and BackButton.
 - [ ] Custom security levels: per-user/per-group, max 3, additive schema/endpoints, declarations-based validation, live rights.
 - [ ] Home screen: implemented destinations only.
