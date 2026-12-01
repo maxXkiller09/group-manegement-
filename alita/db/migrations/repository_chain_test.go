@@ -208,7 +208,6 @@ func assertJoinRequestCaptchaMigrationIdempotent(t *testing.T, database *gorm.DB
 	}
 }
 
-
 // assertGoodbyeDefaultOffPreservesExistingGroups verifies the rollout boundary:
 // legacy groups without a greeting row keep their effective ON default, explicit
 // existing values remain unchanged, and newly-created greeting rows default OFF.
