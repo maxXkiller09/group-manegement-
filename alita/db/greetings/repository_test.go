@@ -43,8 +43,8 @@ func TestGetGreetingSettings_Defaults(t *testing.T) {
 	if settings.WelcomeSettings.WelcomeText != db.DefaultWelcome {
 		t.Fatalf("expected default WelcomeText=%q, got %q", db.DefaultWelcome, settings.WelcomeSettings.WelcomeText)
 	}
-	if !settings.GoodbyeSettings.ShouldGoodbye {
-		t.Fatalf("expected default ShouldGoodbye=true (DB column default), got false")
+	if settings.GoodbyeSettings.ShouldGoodbye {
+		t.Fatalf("expected default ShouldGoodbye=false for a new group, got true")
 	}
 }
 
