@@ -24,6 +24,22 @@ var (
 		Help: "Telegram updates processed by the dispatcher, by update type, outcome and command.",
 	}, []string{"update_type", "outcome", "command"})
 
+	// UpdateProcessingDuration observes end-to-end dispatcher processing time.
+	// Use histogram_quantile over the histogram buckets to calculate p50/p95.
+	// Labels are bounded update kinds and outcome values, never user/chat data.
+	UpdateProcessingDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
+		Name:    "alita_update_processing_duration_seconds",
+		Help:    "End-to-end Telegram update processing duration, by update type and outcome.",
+		Buckets: prometheus.ExponentialBuckets(0.001, 2, 16),
+	}, []string{"update_type", "outcome"})
+
+	// StartupDuration is the time from main() entry until bot modules and
+	// Telegram command/menu setup are initialized. It resets on each process start.
+	StartupDuration = promauto.NewGauge(prometheus.GaugeOpts{
+		Name: "alita_startup_duration_seconds",
+		Help: "Seconds from process main entry until bot initialization is complete.",
+	})
+
 	// HandlerErrors counts errors handlers returned, by the module of the
 	// command that failed ("other" for non-command updates) and whether the
 	// error is an expected Telegram one.

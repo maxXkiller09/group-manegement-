@@ -40,6 +40,7 @@ import (
 	"github.com/divkix/Alita_Robot/alita/utils/httpserver"
 	"github.com/divkix/Alita_Robot/alita/utils/jobs"
 	"github.com/divkix/Alita_Robot/alita/utils/monitoring"
+	"github.com/divkix/Alita_Robot/alita/utils/metrics"
 	"github.com/divkix/Alita_Robot/alita/utils/shutdown"
 	"github.com/divkix/Alita_Robot/alita/utils/slogrus"
 	"github.com/divkix/Alita_Robot/alita/utils/stats"
@@ -245,6 +246,7 @@ func main() {
 		})
 
 		postInit(b, dispatcher, botUsername, "webhook")
+		metrics.StartupDuration.Set(time.Since(appStartTime).Seconds())
 
 		if err := httpServer.Start(); err != nil {
 			log.Fatalf("[HTTPServer] Failed to start HTTP server: %v", err)
@@ -276,6 +278,7 @@ func main() {
 		log.Info("[Polling] Removed Webhook!")
 
 		postInit(b, dispatcher, botUsername, "polling")
+		metrics.StartupDuration.Set(time.Since(appStartTime).Seconds())
 
 		runPolling(b, updater, shutdownManager)
 	}
