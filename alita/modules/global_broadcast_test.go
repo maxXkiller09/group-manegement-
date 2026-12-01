@@ -27,6 +27,38 @@ func TestValidGlobalLogSetupCommand(t *testing.T) {
 	}
 }
 
+func TestCancelBroadcastPreviewRemovesOnlyOwnersPreview(t *testing.T) {
+	broadcastState.Lock()
+	previousPreviews := broadcastState.previews
+	broadcastState.previews = map[int64]broadcastPreview{
+		101: {ownerID: 101, message: "first"},
+		202: {ownerID: 202, message: "second"},
+	}
+	broadcastState.Unlock()
+	t.Cleanup(func() {
+		broadcastState.Lock()
+		broadcastState.previews = previousPreviews
+		broadcastState.Unlock()
+	})
+
+	if !cancelBroadcastPreview(101) {
+		t.Fatal("cancelBroadcastPreview(101) = false, want true")
+	}
+	broadcastState.Lock()
+	_, firstExists := broadcastState.previews[101]
+	_, secondExists := broadcastState.previews[202]
+	broadcastState.Unlock()
+	if firstExists {
+		t.Fatal("owner 101 preview was not removed")
+	}
+	if !secondExists {
+		t.Fatal("cancelling owner 101 also removed owner 202 preview")
+	}
+	if cancelBroadcastPreview(303) {
+		t.Fatal("cancelBroadcastPreview for an owner without a preview = true, want false")
+	}
+}
+
 func TestValidBroadcastMessageUsesTelegramUTF16Limit(t *testing.T) {
 	tests := []struct {
 		name    string
