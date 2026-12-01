@@ -140,7 +140,7 @@ func TestTracingProcessorObservesUpdateDuration(t *testing.T) {
 			continue
 		}
 		for _, metric := range family.GetMetric() {
-			if labelValue(metric, "update_type") == "unknown" && labelValue(metric, "outcome") == "ok" {
+			if metricLabelValue(metric, "update_type") == "unknown" && metricLabelValue(metric, "outcome") == "ok" {
 				before += metric.GetHistogram().GetSampleCount()
 			}
 		}
@@ -160,7 +160,7 @@ func TestTracingProcessorObservesUpdateDuration(t *testing.T) {
 			continue
 		}
 		for _, metric := range family.GetMetric() {
-			if labelValue(metric, "update_type") == "unknown" && labelValue(metric, "outcome") == "ok" {
+			if metricLabelValue(metric, "update_type") == "unknown" && metricLabelValue(metric, "outcome") == "ok" {
 				after += metric.GetHistogram().GetSampleCount()
 			}
 		}
@@ -170,7 +170,7 @@ func TestTracingProcessorObservesUpdateDuration(t *testing.T) {
 	}
 }
 
-func labelValue(metric *dto.Metric, name string) string {
+func metricLabelValue(metric *dto.Metric, name string) string {
 	for _, label := range metric.GetLabel() {
 		if label.GetName() == name {
 			return label.GetValue()
