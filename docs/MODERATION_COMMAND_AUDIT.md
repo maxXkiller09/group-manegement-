@@ -1,6 +1,6 @@
 # NexGuard Moderation Command Audit
 
-> Scope: source/test inventory against `main` at `6abb2be0ccbe531ca8fdbacafc49472de598ea96`. PR #70 is merged; PR #78 adds further anonymous-admin ban/kick dispatcher tests; its full GitHub Actions CI run `46492989170` passed, but the PR remains DRAFT pending review/merge. This is a test-coverage map, not proof of live Telegram behavior.
+> Scope: source/test inventory against `main` at `6abb2be0ccbe531ca8fdbacafc49472de598ea96`. PR #70 is merged; PR #78 adds further anonymous-admin ban/kick dispatcher tests and restrict/unrestrict confirmation-menu checks; latest head `d292b7687cac79de3164848e9fb353e50815fe78` passed CI run `46727767425` and Documentation run `46727767205`, but the PR remains DRAFT pending review/merge. This is a test-coverage map, not proof of live Telegram behavior.
 
 ## Command coverage inventory
 
@@ -23,7 +23,7 @@
 | Reply target resolution | `moderation_test.go`, ban/mute/warn command tests | Present |
 | Numeric ID / username target | `warns_extraction_matrix_test.go`; ban target matrix | Present for inspected flows; do not infer every alias shares identical parsing without dispatcher-level assertions |
 | Member / non-member | `nonmember_moderation_test.go`, ban/warn non-member matrices | Present |
-| Anonymous admin invoking moderation | Existing `bans_command_test.go` and `bot_updates_test.go` coverage for `/ban`, `/kick`, `/dkick`; PR #70 adds and merges dispatcher proof/replay assertions for `/mute`, `/smute`, `/tmute`, `/dmute`, `/warn`, `/swarn`, and `/dwarn` | PR #70 covers all mute and warn aliases at dispatcher level. PR #78 adds DRAFT dispatcher replay cases for `/ban`, `/sban`, `/tban`, `/dban`, `/unban`, and `/skick`; full CI run `46492989170` passed (Test Suite, shards 0–3, Code Quality, Formal Models, Security Scanning, Docs & Translations, Build Verification, PostgreSQL Integrity, Docker Build Test, CI Success). The tests are CI-verified but not merged or live-Telegram-verified. Existing `/kick` and `/dkick` evidence remains in earlier tests; keep alias-level gaps explicit |
+| Anonymous admin invoking moderation | Existing `bans_command_test.go` and `bot_updates_test.go` coverage for `/ban`, `/kick`, `/dkick`; PR #70 adds and merges dispatcher proof/replay assertions for `/mute`, `/smute`, `/tmute`, `/dmute`, `/warn`, `/swarn`, and `/dwarn` | PR #70 covers all mute and warn aliases at dispatcher level. PR #78 adds DRAFT dispatcher proof/replay cases for `/ban`, `/sban`, `/tban`, `/dban`, `/unban`, and `/skick`; latest head `d292b7687cac79de3164848e9fb353e50815fe78` passed CI run `46727767425` and Documentation run `46727767205`. Its `/restrict` and `/unrestrict` cases assert that the proof step shows an action menu and applies no moderation action before callback selection; selected callback replay is not covered by these new cases. The tests are CI-verified but not merged or live-Telegram-verified. Existing `/kick` and `/dkick` evidence remains in earlier tests; keep alias-level gaps explicit |
 | Anonymous channel-post target | Ban/warn anonymous-channel tests | Present; this is distinct from an anonymous admin command sender |
 | Bot / creator / protected-admin targets | Ban/mute/warn target validation tests | Present in multiple command paths |
 | Timed variants | `/tban`, `/tmute`, timed warn mode tests | Present |
@@ -53,8 +53,8 @@
 ## Remaining verification work
 
 1. PR #70's dispatcher-level anonymous-admin proof/replay tests for all mute and warn aliases and topic-root regressions for `/ban`, `/mute`, `/warn`, and `/dban` are merged.
-2. DRAFT PR #78 adds dispatcher replay cases for `/ban`, `/sban`, `/tban`, `/dban`, `/unban`, and `/skick`. CI run `46492989170` completed successfully across Test Suite, shards 0–3, Code Quality, Formal Models, Security Scanning, Docs & Translations, Build Verification, PostgreSQL Integrity, Docker Build Test, and CI Success. Publish Docker Images was skipped. Keep it DRAFT until reviewed; no live Telegram verification is claimed.
-3. After PR #78 verification, review remaining `/kick`, `/dkick`, `/restrict`, and `/unrestrict` paths against registered handlers; add only demonstrated gaps, distinguishing anonymous command senders from SenderChat/channel targets.
+2. DRAFT PR #78 adds dispatcher proof/replay cases for `/ban`, `/sban`, `/tban`, `/dban`, `/unban`, and `/skick`; its latest head passed CI run `46727767425` and Documentation run `46727767205`. The `/restrict` and `/unrestrict` tests cover menu presentation and the absence of premature actions, not callback execution. Keep it DRAFT until reviewed; no live Telegram verification is claimed.
+3. Review remaining `/kick` and `/dkick` anonymous-admin proof/replay paths, then exercise selected `/restrict` and `/unrestrict` callback paths; add only demonstrated gaps, distinguishing anonymous command senders from SenderChat/channel targets.
 4. Reconcile reply, username, numeric ID, member/non-member, bot/creator/protected-admin, timed variants, callbacks, and PM variants against the actual registered handlers; do not claim universal alias parity from helper-level tests alone.
 5. Run the full applicable CI suite on the final PR head and record exact run IDs, jobs and conclusions.
 6. Perform manual Telegram verification for real permissions, anonymous admin identity, channel posts, forum topics, PM group connection and callback behavior.
