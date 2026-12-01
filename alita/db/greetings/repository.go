@@ -30,7 +30,7 @@ func defaultGreetingSettings(chatID int64) *models.GreetingSettings {
 		GoodbyeSettings: &models.GoodbyeSettings{
 			LastMsgId:     0,
 			CleanGoodbye:  false,
-			ShouldGoodbye: true,
+			ShouldGoodbye: false,
 			GoodbyeText:   db.DefaultGoodbye,
 			GoodbyeType:   db.TEXT,
 			Button:        models.ButtonArray{},
@@ -107,7 +107,7 @@ func defaultGreetingSettingsAttrs(chatID int64) map[string]any {
 		"welcome_text":           db.DefaultWelcome,
 		"welcome_type":           db.TEXT,
 		"welcome_btns":           models.ButtonArray{},
-		"goodbye_enabled":        true,
+		"goodbye_enabled":        false,
 		"goodbye_text":           db.DefaultGoodbye,
 		"goodbye_type":           db.TEXT,
 		"goodbye_btns":           models.ButtonArray{},
