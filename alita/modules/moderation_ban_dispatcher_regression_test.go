@@ -66,6 +66,51 @@ func TestAnonymousAdminBanAndKickAliasesRunAfterProof(t *testing.T) {
 	}
 }
 
+// The anonymous-admin replay must also preserve the callback target: once
+// the admin selects an action from the restored menu, the selected moderation
+// operation is applied to the original target.
+func TestAnonymousAdminRestrictionCallbacksApplyAfterProof(t *testing.T) {
+	useRealLocales(t)
+
+	for _, command := range []struct {
+		name    string
+		text    string
+		handler func(*gotgbot.Bot, *ext.Context) error
+		method  string
+	}{
+		{name: "restrict ban", text: "/restrict 42", handler: bansModule.restrictButtonHandler, method: "banChatMember"},
+		{name: "unrestrict unban", text: "/unrestrict 42", handler: bansModule.unrestrictButtonHandler, method: "unbanChatMember"},
+	} {
+		t.Run(command.name, func(t *testing.T) {
+			f := newAdminChatFixture(t)
+			dispatcher := ext.NewDispatcher(&ext.DispatcherOpts{MaxRoutines: -1})
+			LoadBans(dispatcher)
+			LoadBotUpdates(dispatcher)
+
+			ctx := newModuleMessageContext(f.bot, f.chat, f.admin, command.text)
+			calls := dispatchAnonymousAdminCommand(t, dispatcher, f, ctx)
+			if len(calls) != 1 {
+				t.Fatalf("confirmation sends = %d, want one action menu", len(calls))
+			}
+			markup, ok := calls[0].Params["reply_markup"].(gotgbot.InlineKeyboardMarkup)
+			if !ok || len(markup.InlineKeyboard) == 0 || len(markup.InlineKeyboard[0]) == 0 {
+				t.Fatalf("confirmation menu markup = %#v, want at least one callback button", calls[0].Params["reply_markup"])
+			}
+			callbackData := markup.InlineKeyboard[0][0].CallbackData
+			if callbackData == "" {
+				t.Fatal("first action button has empty callback data")
+			}
+			callbackCtx := newModuleCallbackContext(f.bot, f.chat, f.admin, callbackData)
+			if err := command.handler(f.bot, callbackCtx); err != ext.EndGroups {
+				t.Fatalf("selected callback error = %v, want EndGroups", err)
+			}
+			if got := len(f.client.callsFor(command.method)); got != 1 {
+				t.Fatalf("%s calls = %d, want exactly one action after callback selection", command.method, got)
+			}
+		})
+	}
+}
+
 // Restriction commands dispatch through the same anonymous-admin proof
 // pipeline; confirmation must restore the command and present the action menu
 // without applying a restriction until a callback is selected.
