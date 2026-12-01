@@ -228,7 +228,7 @@ func assertGoodbyeDefaultOffPreservesExistingGroups(t *testing.T, database *gorm
 	}
 	defer tx.Rollback()
 
-	for _, chatID := range []int64{existingOnID, existingOffID, legacyNoRowID, newGroupID} {
+	for _, chatID := range []int64{existingOnID, existingOffID, legacyNoRowID} {
 		if err := tx.Exec(`INSERT INTO chats (chat_id, chat_name) VALUES (?, 'goodbye default check')`, chatID).Error; err != nil {
 			t.Fatalf("insert chat %d for goodbye default check: %v", chatID, err)
 		}
@@ -266,6 +266,9 @@ func assertGoodbyeDefaultOffPreservesExistingGroups(t *testing.T, database *gorm
 		}
 	}
 
+	if err := tx.Exec(`INSERT INTO chats (chat_id, chat_name) VALUES (?, 'new group after migration')`, newGroupID).Error; err != nil {
+		t.Fatalf("insert new chat after migration: %v", err)
+	}
 	if err := tx.Exec(`INSERT INTO greetings (chat_id) VALUES (?)`, newGroupID).Error; err != nil {
 		t.Fatalf("insert new greeting row: %v", err)
 	}
