@@ -68,6 +68,8 @@ func TestRepositoryMigrationChain(t *testing.T) {
 		t.Fatalf("apply repository migration chain: %v", err)
 	}
 
+	assertGoodbyeDefaultOffPreservesExistingGroups(t, database, migrationsPath)
+
 	var timezoneAwareCaptchaColumns int64
 	if err := database.Raw(`
 		SELECT COUNT(*)
@@ -203,5 +205,75 @@ func assertJoinRequestCaptchaMigrationIdempotent(t *testing.T, database *gorm.DB
 	}
 	if stored.FirstName != firstName || !stored.TriggerUpdated {
 		t.Fatalf("reapplied migration persisted %+v, want first name %q and updated timestamp", stored, firstName)
+	}
+}
+
+
+// assertGoodbyeDefaultOffPreservesExistingGroups verifies the rollout boundary:
+// legacy groups without a greeting row keep their effective ON default, explicit
+// existing values remain unchanged, and newly-created greeting rows default OFF.
+func assertGoodbyeDefaultOffPreservesExistingGroups(t *testing.T, database *gorm.DB, migrationsPath string) {
+	t.Helper()
+
+	const (
+		existingOnID  = int64(-1001234567801)
+		existingOffID = int64(-1001234567802)
+		legacyNoRowID = int64(-1001234567803)
+		newGroupID    = int64(-1001234567804)
+	)
+
+	tx := database.Begin()
+	if tx.Error != nil {
+		t.Fatalf("begin goodbye default check: %v", tx.Error)
+	}
+	defer tx.Rollback()
+
+	for _, chatID := range []int64{existingOnID, existingOffID, legacyNoRowID, newGroupID} {
+		if err := tx.Exec(`INSERT INTO chats (chat_id, chat_name) VALUES (?, 'goodbye default check')`, chatID).Error; err != nil {
+			t.Fatalf("insert chat %d for goodbye default check: %v", chatID, err)
+		}
+	}
+	for _, row := range []struct {
+		chatID  int64
+		enabled bool
+	}{{existingOnID, true}, {existingOffID, false}} {
+		if err := tx.Exec(`INSERT INTO greetings (chat_id, goodbye_enabled) VALUES (?, ?)`, row.chatID, row.enabled).Error; err != nil {
+			t.Fatalf("insert existing greeting row for chat %d: %v", row.chatID, err)
+		}
+	}
+
+	content, err := os.ReadFile(filepath.Join(migrationsPath, "20261202120000_goodbye_default_off.sql"))
+	if err != nil {
+		t.Fatalf("read goodbye default migration: %v", err)
+	}
+	runner := &MigrationRunner{}
+	for _, statement := range runner.splitSQLStatements(string(content)) {
+		if err := tx.Exec(statement).Error; err != nil {
+			t.Fatalf("apply goodbye default migration statement: %v", err)
+		}
+	}
+
+	for _, want := range []struct {
+		chatID  int64
+		enabled bool
+	}{{existingOnID, true}, {existingOffID, false}, {legacyNoRowID, true}} {
+		var got bool
+		if err := tx.Raw(`SELECT goodbye_enabled FROM greetings WHERE chat_id = ?`, want.chatID).Scan(&got).Error; err != nil {
+			t.Fatalf("read goodbye setting for chat %d: %v", want.chatID, err)
+		}
+		if got != want.enabled {
+			t.Errorf("chat %d goodbye_enabled = %t, want %t", want.chatID, got, want.enabled)
+		}
+	}
+
+	if err := tx.Exec(`INSERT INTO greetings (chat_id) VALUES (?)`, newGroupID).Error; err != nil {
+		t.Fatalf("insert new greeting row: %v", err)
+	}
+	var newDefault bool
+	if err := tx.Raw(`SELECT goodbye_enabled FROM greetings WHERE chat_id = ?`, newGroupID).Scan(&newDefault).Error; err != nil {
+		t.Fatalf("read new group goodbye default: %v", err)
+	}
+	if newDefault {
+		t.Fatalf("new group goodbye_enabled = true, want false")
 	}
 }
