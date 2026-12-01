@@ -48,6 +48,30 @@ func TestGetGreetingSettings_Defaults(t *testing.T) {
 	}
 }
 
+func TestNewGreetingRowDefaultsGoodbyeOff(t *testing.T) {
+	skipIfNoDb(t)
+
+	chatID := time.Now().UnixNano()
+	if err := chats.EnsureChatInDb(chatID, "test_goodbye_default"); err != nil {
+		t.Fatalf("EnsureChatInDb() error = %v", err)
+	}
+	t.Cleanup(func() {
+		db.DB.Where("chat_id = ?", chatID).Delete(&models.GreetingSettings{})
+		db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{})
+	})
+
+	if err := SetWelcomeToggle(chatID, true); err != nil {
+		t.Fatalf("SetWelcomeToggle() error = %v", err)
+	}
+	settings := GetGreetingSettings(chatID)
+	if settings.GoodbyeSettings == nil {
+		t.Fatal("GoodbyeSettings is nil")
+	}
+	if settings.GoodbyeSettings.ShouldGoodbye {
+		t.Fatal("new greeting row defaulted goodbye to ON, want OFF")
+	}
+}
+
 func TestGreetingToggleSettingsCRUD(t *testing.T) {
 	skipIfNoDb(t)
 
