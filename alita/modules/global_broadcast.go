@@ -136,11 +136,34 @@ func (moduleStruct) broadcastPreviewCommand(c *helpers.CommandContext) error {
 	}
 	broadcastState.Unlock()
 
-	preview := fmt.Sprintf("BROADCAST PREVIEW\n\nTargets: %d active groups\nExpires in: 2 minutes\n\n%s\n\nSend /broadcast_confirm to start. No message has been sent yet.", targetCount, messageText)
+	preview := fmt.Sprintf("BROADCAST PREVIEW\n\nTargets: %d active groups\nExpires in: 2 minutes\n\n%s\n\nSend /broadcast_confirm to start, or /broadcast_cancel to cancel. No message has been sent yet.", targetCount, messageText)
 	_, err := c.Msg.Reply(c.Bot, preview, nil)
 	if err != nil {
 		log.Errorf("[GlobalBroadcast] preview reply failed: %v", err)
 	}
+	return ext.EndGroups
+}
+
+func cancelBroadcastPreview(ownerID int64) bool {
+	broadcastState.Lock()
+	defer broadcastState.Unlock()
+	if _, ok := broadcastState.previews[ownerID]; !ok {
+		return false
+	}
+	delete(broadcastState.previews, ownerID)
+	return true
+}
+
+func (moduleStruct) cancelBroadcast(c *helpers.CommandContext) error {
+	if c.User == nil {
+		_, _ = c.Msg.Reply(c.Bot, "Owner identity could not be verified. Please retry.", nil)
+		return ext.EndGroups
+	}
+	if !cancelBroadcastPreview(c.User.Id) {
+		_, _ = c.Msg.Reply(c.Bot, "There is no pending broadcast preview to cancel.", nil)
+		return ext.EndGroups
+	}
+	_, _ = c.Msg.Reply(c.Bot, "Pending broadcast preview cancelled. No messages were sent.", nil)
 	return ext.EndGroups
 }
 
@@ -247,6 +270,10 @@ func LoadGlobalBroadcast(dispatcher *ext.Dispatcher) {
 		Name:           "broadcast_confirm",
 		RequiredChecks: ownerOnly,
 	}, logChannelsModule.confirmBroadcast)
+	helpers.WrapCommand(dispatcher, helpers.CommandDescriptor{
+		Name:           "broadcast_cancel",
+		RequiredChecks: ownerOnly,
+	}, logChannelsModule.cancelBroadcast)
 	helpers.WrapCommand(dispatcher, helpers.CommandDescriptor{
 		Name:           "broadcastlist",
 		RequiredChecks: ownerOnly,
