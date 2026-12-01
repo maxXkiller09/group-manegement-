@@ -66,3 +66,12 @@ The primary product goals are **more active users, more connected groups, and be
 - No destructive migrations or data deletion. On ambiguous migration collision, fail closed.
 - After three failed CI attempts, leave that PR DRAFT, record blocker, and continue.
 - Never send message content or private information to the log group.
+
+
+## Current DRAFT PR verification (2026-12-02)
+
+- PR #78, head `3cd1424bd3cf209b47322eb8a5ebf111518e65f6`: CI `46736446648` and Documentation `46736446433` passed. Adds anonymous-admin ban/kick replay and restrict/unrestrict callback-after-proof coverage.
+- PR #80, head `ec9cc2512340e5b9f3d3d695c0513d55ed0b3008`: CI `46727081840` and Documentation `46727081966` passed. Adds update latency and startup duration metrics; live scraping and p50/p95 baseline remain unverified.
+- PR #81, head `77f51a736c33c131887208f81a82ce00325517d0`: CI `46735936051` and Documentation `46735936102` passed. Adds the new-group Goodbye OFF default while preserving legacy behavior.
+- PR #82, head `401a561d340180c3361e8ea55929029aeb2e52ae`: CI `46735776328` and Documentation `46735776180` passed. Adds owner-only `/loggc setup` and `/broadcast_cancel`; it does not yet add PM broadcast eligibility, retries or progress updates.
+- These PRs remain DRAFT and unmerged. Green CI is not evidence of live Telegram behavior or a Render deployment.
