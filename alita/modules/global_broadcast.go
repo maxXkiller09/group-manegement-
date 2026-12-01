@@ -79,9 +79,21 @@ func activeBroadcastTargets() []int64 {
 	return targets
 }
 
+func validGlobalLogSetupCommand(args []string) bool {
+	return len(args) == 2 && strings.EqualFold(args[1], "setup")
+}
+
+func (moduleStruct) globalLogCommand(c *helpers.CommandContext) error {
+	if !validGlobalLogSetupCommand(c.Ctx.Args()) {
+		_, _ = c.Msg.Reply(c.Bot, "Usage: /loggc setup", nil)
+		return ext.EndGroups
+	}
+	return logChannelsModule.setGlobalLogChat(c)
+}
+
 func (moduleStruct) setGlobalLogChat(c *helpers.CommandContext) error {
 	if c.Chat == nil || (c.Chat.Type != "group" && c.Chat.Type != "supergroup") {
-		_, _ = c.Msg.Reply(c.Bot, "Run /setloggc inside the group you want to use as the global log group.", nil)
+		_, _ = c.Msg.Reply(c.Bot, "Run /loggc setup inside the group you want to use as the global log group. /setloggc is also supported.", nil)
 		return ext.EndGroups
 	}
 	if err := saveGlobalLogChat(c.Chat.Id); err != nil {
@@ -219,6 +231,10 @@ func broadcastIsRunning() bool {
 
 func LoadGlobalBroadcast(dispatcher *ext.Dispatcher) {
 	ownerOnly := []helpers.CheckFunc{helpers.RequireBotOwner()}
+	helpers.WrapCommand(dispatcher, helpers.CommandDescriptor{
+		Name:           "loggc",
+		RequiredChecks: []helpers.CheckFunc{helpers.RequireBotOwner(), helpers.RequireGroup()},
+	}, logChannelsModule.globalLogCommand)
 	helpers.WrapCommand(dispatcher, helpers.CommandDescriptor{
 		Name:           "setloggc",
 		RequiredChecks: []helpers.CheckFunc{helpers.RequireBotOwner(), helpers.RequireGroup()},
