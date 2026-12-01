@@ -11,6 +11,37 @@ GitHub Issues are disabled for this repository (GitHub API 410). This file is th
 - [ ] PR #78 — anonymous-admin ban/kick alias dispatcher matrix (`/ban`, `/sban`, `/tban`, `/dban`, `/unban`, `/skick`); DRAFT. CI run `46492989170` passed (Test Suite, shards 0–3, Code Quality, Formal Models, Security, Docs, Build, PostgreSQL, Docker, CI Success); Publish Docker Images skipped. Review/merge and live Telegram verification remain pending.
 - [!] PR #77 — typed Mini App locks API remains DRAFT after three CI attempts due gofmt/lint blocker; do not retry without explicit authorization.
 
+
+## Historical decisions and product goals (reconciled 2026-12-02)
+
+The primary product goals are **more active users, more connected groups, and better member retention**. Monetization is not a v1.0 priority. Referral acquisition must not be reported as retention.
+
+### Verified merged work
+
+- [x] Branding PR #23 and later locale/help updates: NexGuard identity and legacy @DivideProjects/Go branding cleanup were merged. PR #57 removed the external Help Us Translate button; CI #44366603376 and Docs #44366603303 passed.
+- [x] PR #55 — lazy group chooser and rights-aware Low/Balanced/Strict preset application; CI #44278401149 and Docs #44278400810 passed. This is **not** the separate saved custom-preset feature below.
+- [x] PR #56 — owner-only /setloggc, preview/confirm /broadcast, active-group target list, rate limits and delivery summary; CI #44353902133 and Docs #44353902154 passed.
+- [x] PR #58 — mirror existing group action logs to the global log group without replacing per-group log settings; CI #44369541181 and Docs #44369541191 passed.
+- [x] PR #60 — asynchronous, idempotent bot add/remove/re-add persistence, adder tracking, async admin refresh and immediate Mini App group discovery; CI #46052067759 and Docs #46052067816 passed. Real Telegram add/remove/re-add and adder-discovery checks remain manual.
+- [x] PR #63 — message-free lifecycle notices to configured MESSAGE_DUMP; CI #46170073254 and Docs #46170073234 passed. No message content is sent.
+- [x] PR #64, #66, #67 — non-member moderation targets/responses and shared Mini App target resolution with fresh rights checks; each merged with CI recorded in its PR.
+- [x] PR #70/#71/#75/#76 — dispatcher moderation regressions, Night Mode preset default, complete Commands Guide catalog, and static Mini App parity audit. These merges do not certify live Telegram behavior.
+
+### Remaining v1.0 product gates
+
+- [!] Group-to-supergroup migration: PR #65 reached the three-attempt stop rule (complexity 36 > 20). Keep that PR DRAFT; do not retry it. A revised migration design must preserve all FK and non-FK chat references, retain source data on ambiguous collisions, and be separately authorized.
+- [ ] R2 performance measurement: PR #80 adds update-processing latency histogram and startup-duration gauge. CI run #46727081840 and Docs run #46727081966 were still running at the last inspection. No live p50/p95 baseline or performance improvement is claimed. Metrics remain protected by the existing METRICS_AUTH_TOKEN.
+- [ ] R3 saved custom security presets: private per creator and group, maximum 3 per creator/group, additive schema/API, settings-declaration validation, current Telegram rights checks, preview/diff, apply and verified Undo. PR #55's built-in presets do not satisfy this gate.
+- [ ] R5 owner log/broadcast: implementation is merged through PRs #56/#58/#63. Real Telegram checks remain: owner-only command access, non-owner rejection, log-group setup, preview/cancel/confirm, delivery to active groups, failed/inactive destinations, progress/counts and message-free audit.
+- [ ] R6 Mini App parity: PR #76 is an inventory only. Complete the remaining Home/Groups/Overview/Security/Moderation/Content Tools/Activity/Commands/Account flows, stale-access/error/empty/loading states, safe BackButton behavior and real-device QA.
+- [ ] Retention: add aggregate D1/D7 returning-member measurements. Referral counts and join totals are acquisition metrics, not retention.
+- [ ] Welcome text editor and typed lock API; PR #77 remains DRAFT after its three-attempt gofmt/lint stop rule. Do not retry that PR.
+- [ ] Goodbye default OFF for new groups only; preserve existing group settings.
+- [ ] Complete the full moderation command matrix, including remaining dispatcher-level alias gaps; PR #78 has new tests for anonymous-admin ban/kick and restrict/unrestrict replay, with its updated CI still pending.
+- [ ] Live Telegram verification: add/remove/re-add discovery, referral attribution, anonymous admin, SenderChat/channel-post target rejection, forum topics, moderation callbacks, owner log/broadcast, and member/non-member Mini App permissions.
+- [ ] Real-device Mini App QA at 320/360/390/412px, light/dark, landscape, keyboard/safe-area, long names, empty/error/loading and slow network. Static CI is not Telegram WebView verification.
+
+
 ## Ordered implementation
 
 - [x] PR A — non-member ban/warn targets: PR #64, commit `27efcae519cc9331fbd0e44c164fa2e426b8e7c6`; CI #405 green; Render deploy `dep-dc5hgo0473hc73aom940` LIVE. Telegram behavior not verified.
