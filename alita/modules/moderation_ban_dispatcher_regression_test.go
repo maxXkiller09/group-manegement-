@@ -66,7 +66,6 @@ func TestAnonymousAdminBanAndKickAliasesRunAfterProof(t *testing.T) {
 	}
 }
 
-
 // Restriction commands dispatch through the same anonymous-admin proof
 // pipeline; confirmation must restore the command and present the action menu
 // without applying a restriction until a callback is selected.
