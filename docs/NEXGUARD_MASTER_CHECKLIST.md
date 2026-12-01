@@ -32,11 +32,11 @@ The primary product goals are **more active users, more connected groups, and be
 - [!] Group-to-supergroup migration: PR #65 reached the three-attempt stop rule (complexity 36 > 20). Keep that PR DRAFT; do not retry it. A revised migration design must preserve all FK and non-FK chat references, retain source data on ambiguous collisions, and be separately authorized.
 - [ ] R2 performance measurement: PR #80 adds update-processing latency histogram and startup-duration gauge. CI run `46727081840` and Documentation run `46727081966` both passed on head `ec9cc2512340e5b9f3d3d695c0513d55ed0b3008`. PR remains DRAFT and unmerged; live metrics scraping and p50/p95 baseline are not verified. No performance improvement is claimed. Metrics remain protected by the existing METRICS_AUTH_TOKEN.
 - [ ] R3 saved custom security presets: private per creator and group, maximum 3 per creator/group, additive schema/API, settings-declaration validation, current Telegram rights checks, preview/diff, apply and verified Undo. PR #55's built-in presets do not satisfy this gate.
-- [ ] R5 owner log/broadcast: implementation is merged through PRs #56/#58/#63. Real Telegram checks remain: owner-only command access, non-owner rejection, log-group setup, preview/cancel/confirm, delivery to active groups, failed/inactive destinations, progress/counts and message-free audit.
+- [ ] R5 owner log/broadcast: core implementation is merged through PRs #56/#58/#63. PR #82 adds the exact owner-only `/loggc setup` alias and owner-only `/broadcast_cancel` for pending previews; latest CI run `46735776328` is in progress. Remaining gaps: only active groups are targeted (no PM-start/opt-in eligibility field), one delivery attempt per target (no retry), no live progress updates, and real Telegram owner/non-owner checks plus setup of the intended `NexGurd` log group remain unverified. Cancellation does not interrupt an already-running broadcast.
 - [ ] R6 Mini App parity: PR #76 is an inventory only. Complete the remaining Home/Groups/Overview/Security/Moderation/Content Tools/Activity/Commands/Account flows, stale-access/error/empty/loading states, safe BackButton behavior and real-device QA.
 - [ ] Retention: add aggregate D1/D7 returning-member measurements. Referral counts and join totals are acquisition metrics, not retention.
 - [ ] Welcome text editor and typed lock API; PR #77 remains DRAFT after its three-attempt gofmt/lint stop rule. Do not retry that PR.
-- [ ] Goodbye default OFF for new groups only; preserve existing group settings.
+- [ ] PR #81 — Goodbye defaults OFF for new groups; migration backfills legacy groups that had no greeting row to the former ON behavior and preserves explicit existing values. Latest CI run `46735936051` is in progress; not merged or deployed.
 - [ ] Complete the full moderation command matrix. PR #78 CI is green on its latest head; it tests ban/kick aliases after anonymous-admin proof and checks restrict/unrestrict confirmation menus before callback selection. Remaining `/kick` and `/dkick` alias-level proof/replay, selected restrict/unrestrict callback paths, and full target-source combinations still require review.
 - [ ] Live Telegram verification: add/remove/re-add discovery, referral attribution, anonymous admin, SenderChat/channel-post target rejection, forum topics, moderation callbacks, owner log/broadcast, and member/non-member Mini App permissions.
 - [ ] Real-device Mini App QA at 320/360/390/412px, light/dark, landscape, keyboard/safe-area, long names, empty/error/loading and slow network. Static CI is not Telegram WebView verification.
@@ -53,7 +53,7 @@ The primary product goals are **more active users, more connected groups, and be
 - [ ] Custom security levels: per-user/per-group, max 3, additive schema/endpoints, declarations-based validation, live rights.
 - [ ] Home screen: implemented destinations only.
 - [ ] Welcome text editor and typed lock endpoint with exact rights checks; consider media only if file_id-only design adds no server storage/memory.
-- [ ] Goodbye default OFF for new groups only; preserve existing group settings.
+- [ ] PR #81 — Goodbye defaults OFF for new groups; migration backfills legacy groups that had no greeting row to the former ON behavior and preserves explicit existing values. Latest CI run `46735936051` is in progress; not merged or deployed.
 - [ ] Remaining Commands Guide modules in batches using locale extend_msg; do not invent commands.
 - [ ] Mini App feature-parity gap table.
 
