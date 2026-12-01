@@ -65,3 +65,38 @@ func TestAnonymousAdminBanAndKickAliasesRunAfterProof(t *testing.T) {
 		})
 	}
 }
+
+
+// Restriction commands dispatch through the same anonymous-admin proof
+// pipeline; confirmation must restore the command and present the action menu
+// without applying a restriction until a callback is selected.
+func TestAnonymousAdminRestrictionCommandsRunAfterProof(t *testing.T) {
+	useRealLocales(t)
+
+	for _, command := range []struct {
+		name string
+		text string
+	}{
+		{name: "restrict", text: "/restrict 42"},
+		{name: "unrestrict", text: "/unrestrict 42"},
+	} {
+		t.Run(command.name, func(t *testing.T) {
+			f := newAdminChatFixture(t)
+			dispatcher := ext.NewDispatcher(&ext.DispatcherOpts{MaxRoutines: -1})
+			LoadBans(dispatcher)
+			LoadBotUpdates(dispatcher)
+
+			ctx := newModuleMessageContext(f.bot, f.chat, f.admin, command.text)
+			calls := dispatchAnonymousAdminCommand(t, dispatcher, f, ctx)
+			if len(calls) != 1 || calls[0].Params["reply_markup"] == nil {
+				t.Fatalf("confirmation sends = %#v, want one action menu", calls)
+			}
+			if got := len(f.client.callsFor("restrictChatMember")); got != 0 {
+				t.Fatalf("restrictChatMember calls = %d, want none before menu selection", got)
+			}
+			if got := len(f.client.callsFor("unbanChatMember")); got != 0 {
+				t.Fatalf("unbanChatMember calls = %d, want none before menu selection", got)
+			}
+		})
+	}
+}
