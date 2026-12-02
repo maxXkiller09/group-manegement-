@@ -2,13 +2,43 @@ package settings
 
 import (
 	"context"
+	"fmt"
+	"unicode/utf8"
 
+	"github.com/divkix/Alita_Robot/alita/db"
 	"github.com/divkix/Alita_Robot/alita/db/greetings"
 	"github.com/divkix/Alita_Robot/alita/db/models"
 )
 
 var Welcome = greetingSwitch("greetings.welcome_enabled", true, Admin,
 	func(row *models.GreetingSettings) bool { return row.WelcomeSettings.ShouldWelcome }, greetings.SetWelcomeToggle)
+
+var WelcomeText = &Declaration{
+	Key: "greetings.welcome_text", Type: Text, Default: db.DefaultWelcome, Right: ChangeInfo,
+	read: func(_ context.Context, chatID int64) any {
+		row := greetings.GetGreetingSettings(chatID)
+		if row.WelcomeSettings == nil {
+			return db.DefaultWelcome
+		}
+		return row.WelcomeSettings.WelcomeText
+	},
+	allowed: func(value any) error {
+		text, ok := value.(string)
+		if !ok || utf8.RuneCountInString(text) == 0 || utf8.RuneCountInString(text) > 1024 {
+			return fmt.Errorf("welcome text must contain 1 to 1024 characters")
+		}
+		return nil
+	},
+	write: func(input WriteContext, value any) error {
+		row := greetings.GetGreetingSettings(input.ChatID)
+		if row.WelcomeSettings == nil {
+			return fmt.Errorf("welcome settings are unavailable")
+		}
+		current := row.WelcomeSettings
+		return greetings.SetWelcomeText(input.ChatID, value.(string), current.FileID,
+			[]models.Button(current.Button), current.WelcomeType)
+	},
+}
 
 var Goodbye = greetingSwitch("greetings.goodbye_enabled", true, Admin,
 	func(row *models.GreetingSettings) bool { return row.GoodbyeSettings.ShouldGoodbye }, greetings.SetGoodbyeToggle)
