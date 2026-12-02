@@ -19,14 +19,12 @@ import (
 	"github.com/divkix/Alita_Robot/alita/utils/helpers"
 )
 
-const (
-	globalLogChatKey    = "alita:ops:global_log_chat"
-	broadcastPreviewTTL = 2 * time.Minute
-	broadcastRateLimit       = 40 * time.Millisecond
-	broadcastProgressEvery   = 10
-	broadcastMaxRetries      = 2
-	broadcastMaxRetryDelay   = 30 * time.Second
-)
+const globalLogChatKey = "alita:ops:global_log_chat"
+const broadcastPreviewTTL = 2 * time.Minute
+const broadcastRateLimit = 40 * time.Millisecond
+const broadcastProgressEvery = 10
+const broadcastMaxRetries = 2
+const broadcastMaxRetryDelay = 30 * time.Second
 
 type broadcastPreview struct {
 	ownerID      int64
