@@ -1125,7 +1125,6 @@ func TestBotJoinGoodbyeDefaultAppliesOnlyToNewChatRows(t *testing.T) {
 		ctx := newModuleMessageContext(bot, chat, adder, "bot re-added")
 		ctx.MyChatMember = &gotgbot.ChatMemberUpdated{
 			Chat: chat, From: adder,
-			OldChatMember: gotgbot.ChatMemberBanned{User: bot.User},
 			NewChatMember: gotgbot.ChatMemberAdministrator{User: bot.User},
 		}
 
