@@ -77,6 +77,7 @@ func (p *Panel) handleSecurityPresetsGet(w http.ResponseWriter, r *http.Request)
 		Order("created_at ASC, id ASC").
 		Limit(maxSecurityPresetsPerCreator).
 		Find(&records).Error; err != nil {
+		log.WithError(err).WithFields(log.Fields{"chat_id": access.ChatID, "creator_user_id": session.User.ID}).Error("[SecurityPresets] failed to list presets")
 		writeJSONError(w, http.StatusInternalServerError, "preset_read_failed", "could not load saved presets")
 		return
 	}
