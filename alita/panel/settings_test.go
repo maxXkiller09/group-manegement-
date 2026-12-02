@@ -623,7 +623,6 @@ func containsString(values []string, want string) bool {
 	return false
 }
 
-
 func TestSettingsPatchWelcomeTextPreservesExistingMediaMetadata(t *testing.T) {
 	fixture, chatID := newSettingsFixture(t)
 	t.Cleanup(func() { db.DB.Where("chat_id = ?", chatID).Delete(&models.GreetingSettings{}) })
