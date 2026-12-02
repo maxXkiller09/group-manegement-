@@ -230,11 +230,23 @@ func assertSecurityPresetsConstraints(t *testing.T, database *gorm.DB) {
 	if err := tx.Exec(insert, chatID, 202, "Balanced", `{"captcha.mode":"math"}`).Error; err != nil {
 		t.Fatalf("same preset name should be private to another creator: %v", err)
 	}
+	if err := tx.SavePoint("security_preset_duplicate").Error; err != nil {
+		t.Fatalf("savepoint before duplicate preset check: %v", err)
+	}
 	if err := tx.Exec(insert, chatID, 101, "Balanced", `{"captcha.mode":"math"}`).Error; err == nil {
 		t.Fatal("duplicate preset name for the same creator unexpectedly succeeded")
 	}
+	if err := tx.RollbackTo("security_preset_duplicate").Error; err != nil {
+		t.Fatalf("rollback duplicate preset check: %v", err)
+	}
+	if err := tx.SavePoint("security_preset_json").Error; err != nil {
+		t.Fatalf("savepoint before JSON constraint check: %v", err)
+	}
 	if err := tx.Exec(insert, chatID, 303, "Invalid", `[]`).Error; err == nil {
 		t.Fatal("non-object preset changes unexpectedly passed the JSONB constraint")
+	}
+	if err := tx.RollbackTo("security_preset_json").Error; err != nil {
+		t.Fatalf("rollback JSON constraint check: %v", err)
 	}
 	if err := tx.Exec(`DELETE FROM chats WHERE chat_id = ?`, chatID).Error; err != nil {
 		t.Fatalf("delete preset owner chat: %v", err)
