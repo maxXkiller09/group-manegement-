@@ -148,10 +148,8 @@ func (p *Panel) handleSecurityPresetCreate(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusCreated, map[string]bool{"saved": true})
 }
 
-var (
-	errSecurityPresetLimit     = errors.New("security preset limit reached")
-	errSecurityPresetNameExists = errors.New("security preset name already exists")
-)
+var errSecurityPresetLimit = errors.New("security preset limit reached")
+var errSecurityPresetNameExists = errors.New("security preset name already exists")
 
 func saveSecurityPreset(ctx context.Context, chatID, creatorID int64, name string, changes []byte) error {
 	if db.DB == nil {
