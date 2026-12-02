@@ -1,0 +1,154 @@
+//go:build testtools
+
+package panel
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"testing"
+
+	"github.com/divkix/Alita_Robot/alita/db"
+	"github.com/divkix/Alita_Robot/alita/db/models"
+)
+
+func securityPresetsPath(chatID int64) string {
+	return fmt.Sprintf("/panel/api/v1/chats/%d/security-presets", chatID)
+}
+
+func TestSecurityPresetKeyWhitelist(t *testing.T) {
+	for _, test := range []struct {
+		key  string
+		want bool
+	}{
+		{key: "captcha.mode", want: true},
+		{key: "antiflood.limit", want: true},
+		{key: "antispam.aispam_enabled", want: true},
+		{key: "antiraid.raid_time", want: true},
+		{key: "warns.limit", want: true},
+		{key: "nightmode.enabled", want: true},
+		{key: "greetings.welcome_enabled", want: false},
+		{key: "rules.rules_text", want: false},
+		{key: "locks.active", want: false},
+		{key: "digest.enabled", want: false},
+		{key: "captcha.unknown", want: false},
+		{key: "captcha", want: false},
+	} {
+		t.Run(test.key, func(t *testing.T) {
+			if got := securityPresetKeyAllowed(test.key); got != test.want {
+				t.Fatalf("securityPresetKeyAllowed(%q) = %t, want %t", test.key, got, test.want)
+			}
+		})
+	}
+}
+
+func TestSecurityPresetLimitIsPrivatePerCreatorAndChat(t *testing.T) {
+	fixture := newPanelFixture(t)
+	chatID := uniquePanelChatID()
+	seedPanelChat(t, chatID, "Private preset scope", fixtureNow)
+	changes := []byte(`{"captcha.mode":"text"}`)
+
+	for i := 1; i <= maxSecurityPresetsPerCreator; i++ {
+		if err := saveSecurityPreset(t.Context(), chatID, 101, fmt.Sprintf("Preset %d", i), changes); err != nil {
+			t.Fatalf("save creator 101 preset %d: %v", i, err)
+		}
+	}
+	if err := saveSecurityPreset(t.Context(), chatID, 101, "Fourth", changes); err != errSecurityPresetLimit {
+		t.Fatalf("fourth preset error = %v, want limit error", err)
+	}
+	if err := saveSecurityPreset(t.Context(), chatID, 202, "Private to 202", changes); err != nil {
+		t.Fatalf("second creator should have an independent limit: %v", err)
+	}
+	if err := saveSecurityPreset(t.Context(), chatID+1, 101, "Different chat", changes); err == nil {
+		t.Fatal("saving against a chat without a chats row unexpectedly succeeded")
+	}
+
+	var firstCreator, secondCreator int64
+	if err := db.DB.Model(&models.SecurityPreset{}).Where("chat_id = ? AND creator_user_id = ?", chatID, 101).Count(&firstCreator).Error; err != nil {
+		t.Fatalf("count creator 101 presets: %v", err)
+	}
+	if err := db.DB.Model(&models.SecurityPreset{}).Where("chat_id = ? AND creator_user_id = ?", chatID, 202).Count(&secondCreator).Error; err != nil {
+		t.Fatalf("count creator 202 presets: %v", err)
+	}
+	if firstCreator != 3 || secondCreator != 1 {
+		t.Fatalf("preset counts = %d/%d, want 3/1", firstCreator, secondCreator)
+	}
+}
+
+func TestSecurityPresetCreateListApplyAndDeleteAPI(t *testing.T) {
+	fixture, chatID := newSettingsFixture(t)
+	raw := readFixture(t, "initdata_main.txt")
+	path := securityPresetsPath(chatID)
+
+	// A preset belonging to another creator must never appear in this user's list.
+	if err := saveSecurityPreset(t.Context(), chatID, settingsFixtureUserID+1, "Other admin", []byte(`{"captcha.mode":"text"}`)); err != nil {
+		t.Fatalf("seed private preset: %v", err)
+	}
+
+	created := panelRequest(t, fixture.handler, http.MethodPost, path, raw,
+		`{"name":"Balanced","changes":{"captcha.mode":"text","antiflood.limit":10}}`, "application/json")
+	if created.Code != http.StatusCreated {
+		t.Fatalf("create status = %d, body %s", created.Code, created.Body.String())
+	}
+
+	listed := panelRequest(t, fixture.handler, http.MethodGet, path, raw, "", "")
+	if listed.Code != http.StatusOK {
+		t.Fatalf("list status = %d, body %s", listed.Code, listed.Body.String())
+	}
+	var response securityPresetListResponse
+	if err := json.Unmarshal(listed.Body.Bytes(), &response); err != nil {
+		t.Fatalf("decode list: %v", err)
+	}
+	if response.Limit != 3 || len(response.Presets) != 1 || response.Presets[0].Name != "Balanced" {
+		t.Fatalf("list response = %+v, want only this creator's Balanced preset and limit 3", response)
+	}
+
+	presetID := response.Presets[0].ID
+	applyPath := fmt.Sprintf("%s/%d/apply", path, presetID)
+	applied := panelRequest(t, fixture.handler, http.MethodPost, applyPath, raw, `{}`, "application/json")
+	if applied.Code != http.StatusOK {
+		t.Fatalf("apply status = %d, body %s", applied.Code, applied.Body.String())
+	}
+	var captcha models.CaptchaSettings
+	if err := db.DB.Where("chat_id = ?", chatID).First(&captcha).Error; err != nil {
+		t.Fatalf("read applied captcha settings: %v", err)
+	}
+	if captcha.CaptchaMode != "text" {
+		t.Fatalf("applied captcha mode = %q, want text", captcha.CaptchaMode)
+	}
+
+	deleted := panelRequest(t, fixture.handler, http.MethodDelete, fmt.Sprintf("%s/%d", path, presetID), raw, "", "")
+	if deleted.Code != http.StatusOK {
+		t.Fatalf("delete status = %d, body %s", deleted.Code, deleted.Body.String())
+	}
+	listed = panelRequest(t, fixture.handler, http.MethodGet, path, raw, "", "")
+	if err := json.Unmarshal(listed.Body.Bytes(), &response); err != nil {
+		t.Fatalf("decode list after delete: %v", err)
+	}
+	if len(response.Presets) != 0 {
+		t.Fatalf("presets after delete = %+v, want empty", response.Presets)
+	}
+}
+
+func TestSecurityPresetRejectsNonSecurityAndInvalidValues(t *testing.T) {
+	fixture, chatID := newSettingsFixture(t)
+	raw := readFixture(t, "initdata_main.txt")
+	path := securityPresetsPath(chatID)
+	for _, body := range []string{
+		`{"name":"Bad","changes":{"greetings.welcome_enabled":true}}`,
+		`{"name":"Bad","changes":{"captcha.mode":"not-a-mode"}}`,
+		`{"name":"Bad","changes":{"captcha.timeout":1000}}`,
+	} {
+		recorder := panelRequest(t, fixture.handler, http.MethodPost, path, raw, body, "application/json")
+		if recorder.Code != http.StatusBadRequest {
+			t.Fatalf("body %s status = %d, want 400 (response %s)", body, recorder.Code, recorder.Body.String())
+		}
+	}
+	var count int64
+	if err := db.DB.Model(&models.SecurityPreset{}).Where("chat_id = ?", chatID).Count(&count).Error; err != nil {
+		t.Fatalf("count rejected presets: %v", err)
+	}
+	if count != 0 {
+		t.Fatalf("invalid requests created %d presets, want 0", count)
+	}
+}
