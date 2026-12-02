@@ -294,7 +294,7 @@ func (p *Panel) handleSecurityPresetPreview(w http.ResponseWriter, r *http.Reque
 	updates, fieldErrors := validateSettingsChanges(input, changes, current)
 	if len(fieldErrors) > 0 {
 		writeJSON(w, http.StatusConflict, settingsPatchResponse{
-			Error: &apiError{Code: "preset_no_longer_valid", Message: "this preset no longer passes current settings validation"},
+			Error:  &apiError{Code: "preset_no_longer_valid", Message: "this preset no longer passes current settings validation"},
 			Errors: fieldErrors,
 		})
 		return
@@ -336,7 +336,7 @@ func (p *Panel) handleSecurityPresetApply(w http.ResponseWriter, r *http.Request
 	updates, fieldErrors := validateSettingsChanges(input, changes, current)
 	if len(fieldErrors) > 0 {
 		writeJSON(w, http.StatusConflict, settingsPatchResponse{
-			Error: &apiError{Code: "preset_no_longer_valid", Message: "this preset no longer passes current settings validation"},
+			Error:  &apiError{Code: "preset_no_longer_valid", Message: "this preset no longer passes current settings validation"},
 			Errors: fieldErrors,
 		})
 		return
