@@ -3,6 +3,7 @@
 package panel
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -43,23 +44,22 @@ func TestSecurityPresetKeyWhitelist(t *testing.T) {
 }
 
 func TestSecurityPresetLimitIsPrivatePerCreatorAndChat(t *testing.T) {
-	fixture := newPanelFixture(t)
 	chatID := uniquePanelChatID()
 	seedPanelChat(t, chatID, "Private preset scope", fixtureNow)
 	changes := []byte(`{"captcha.mode":"text"}`)
 
 	for i := 1; i <= maxSecurityPresetsPerCreator; i++ {
-		if err := saveSecurityPreset(t.Context(), chatID, 101, fmt.Sprintf("Preset %d", i), changes); err != nil {
+		if err := saveSecurityPreset(context.Background(), chatID, 101, fmt.Sprintf("Preset %d", i), changes); err != nil {
 			t.Fatalf("save creator 101 preset %d: %v", i, err)
 		}
 	}
-	if err := saveSecurityPreset(t.Context(), chatID, 101, "Fourth", changes); err != errSecurityPresetLimit {
+	if err := saveSecurityPreset(context.Background(), chatID, 101, "Fourth", changes); err != errSecurityPresetLimit {
 		t.Fatalf("fourth preset error = %v, want limit error", err)
 	}
-	if err := saveSecurityPreset(t.Context(), chatID, 202, "Private to 202", changes); err != nil {
+	if err := saveSecurityPreset(context.Background(), chatID, 202, "Private to 202", changes); err != nil {
 		t.Fatalf("second creator should have an independent limit: %v", err)
 	}
-	if err := saveSecurityPreset(t.Context(), chatID+1, 101, "Different chat", changes); err == nil {
+	if err := saveSecurityPreset(context.Background(), chatID+1, 101, "Different chat", changes); err == nil {
 		t.Fatal("saving against a chat without a chats row unexpectedly succeeded")
 	}
 
@@ -81,7 +81,7 @@ func TestSecurityPresetCreateListApplyAndDeleteAPI(t *testing.T) {
 	path := securityPresetsPath(chatID)
 
 	// A preset belonging to another creator must never appear in this user's list.
-	if err := saveSecurityPreset(t.Context(), chatID, settingsFixtureUserID+1, "Other admin", []byte(`{"captcha.mode":"text"}`)); err != nil {
+	if err := saveSecurityPreset(context.Background(), chatID, settingsFixtureUserID+1, "Other admin", []byte(`{"captcha.mode":"text"}`)); err != nil {
 		t.Fatalf("seed private preset: %v", err)
 	}
 
