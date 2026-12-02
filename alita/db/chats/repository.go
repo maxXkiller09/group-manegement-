@@ -56,6 +56,27 @@ func EnsureChatInDb(chatId int64, chatName string) error {
 	return nil
 }
 
+// EnsureChatForBotJoin inserts a chat only when Telegram first adds the bot.
+// The created flag lets lifecycle defaults apply once without overwriting settings
+// when the bot is re-added to an existing group.
+func EnsureChatForBotJoin(chatID int64, chatName string) (created bool, err error) {
+	chat := &models.Chat{ChatId: chatID, ChatName: chatName}
+	result := db.DB.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "chat_id"}},
+		DoNothing: true,
+	}).Create(chat)
+	if result.Error != nil {
+		log.Errorf("[Database] EnsureChatForBotJoin failed for chat %d: %v", chatID, result.Error)
+		return false, fmt.Errorf("failed to ensure bot-joined chat %d: %w", chatID, result.Error)
+	}
+	created = result.RowsAffected > 0
+	if created {
+		cache.DeleteCache(cache.CacheKey("chat", chatID))
+		cache.DeleteCache(cache.CacheKey("chat_users", chatID))
+	}
+	return created, nil
+}
+
 // TouchChat records activity in a chat: it creates the row if missing, and
 // otherwise refreshes last_activity, clears is_inactive and stores a new title.
 // An active, unrenamed chat touched within chatTouchInterval is left alone.
