@@ -374,6 +374,39 @@ func (p *Panel) handleSecurityPresetApply(w http.ResponseWriter, r *http.Request
 
 // Undo restores only fields whose live value still equals the value applied by
 // the preset. Any field changed elsewhere since apply is skipped, never overwritten.
+func securityPresetUndoChanges(body securityPresetUndoPayload, presetChanges map[string]json.RawMessage, current map[string]settingsField) (map[string]any, []string, error) {
+	if len(body.Before) == 0 || len(body.Before) != len(body.Expected) {
+		return nil, nil, errors.New("undo needs matching before and expected settings")
+	}
+	updates := make(map[string]any, len(body.Before))
+	skipped := make([]string, 0)
+	for key, previousRaw := range body.Before {
+		if _, belongsToPreset := presetChanges[key]; !belongsToPreset {
+			return nil, nil, errors.New("undo contains a setting outside this preset")
+		}
+		field, exists := current[key]
+		expectedRaw, hasExpected := body.Expected[key]
+		if !exists || !hasExpected || !securityPresetKeyAllowed(key) {
+			return nil, nil, errors.New("undo contains an unsupported setting")
+		}
+		expected, message := decodeSettingValue(field, expectedRaw)
+		if message != "" {
+			return nil, nil, errors.New("undo contains an invalid expected value")
+		}
+		previous, message := decodeSettingValue(field, previousRaw)
+		if message != "" {
+			return nil, nil, errors.New("undo contains an invalid previous value")
+		}
+		if !reflect.DeepEqual(field.Value, expected) {
+			skipped = append(skipped, key)
+			continue
+		}
+		updates[key] = previous
+	}
+	sort.Strings(skipped)
+	return updates, skipped, nil
+}
+
 func (p *Panel) handleSecurityPresetUndo(w http.ResponseWriter, r *http.Request) {
 	session, access, ok := p.chatRequest(w, r)
 	if !ok || !requireWritable(w, access) {
@@ -394,42 +427,17 @@ func (p *Panel) handleSecurityPresetUndo(w http.ResponseWriter, r *http.Request)
 	var body securityPresetUndoPayload
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&body); err != nil || len(body.Before) == 0 || len(body.Before) != len(body.Expected) {
+	if err := decoder.Decode(&body); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "invalid_undo", "undo needs matching before and expected settings")
 		return
 	}
 	current := settingsIndex(panelSettings(r.Context(), access))
-	updates := make(map[string]any, len(body.Before))
-	skipped := make([]string, 0)
-	for key, previousRaw := range body.Before {
-		if _, belongsToPreset := presetChanges[key]; !belongsToPreset {
-			writeJSONError(w, http.StatusBadRequest, "invalid_undo", "undo contains a setting outside this preset")
-			return
-		}
-		field, exists := current[key]
-		expectedRaw, hasExpected := body.Expected[key]
-		if !exists || !hasExpected || !securityPresetKeyAllowed(key) {
-			writeJSONError(w, http.StatusBadRequest, "invalid_undo", "undo contains an unsupported setting")
-			return
-		}
-		expected, message := decodeSettingValue(field, expectedRaw)
-		if message != "" {
-			writeJSONError(w, http.StatusBadRequest, "invalid_undo", "undo contains an invalid expected value")
-			return
-		}
-		previous, message := decodeSettingValue(field, previousRaw)
-		if message != "" {
-			writeJSONError(w, http.StatusBadRequest, "invalid_undo", "undo contains an invalid previous value")
-			return
-		}
-		if !reflect.DeepEqual(field.Value, expected) {
-			skipped = append(skipped, key)
-			continue
-		}
-		updates[key] = previous
+	updates, skipped, err := securityPresetUndoChanges(body, presetChanges, current)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid_undo", err.Error())
+		return
 	}
 	if len(updates) == 0 {
-		sort.Strings(skipped)
 		writeJSON(w, http.StatusOK, securityPresetUndoResponse{Saved: []string{}, Skipped: skipped, Failed: map[string]string{}, Modules: panelSettings(r.Context(), access).Modules})
 		return
 	}
@@ -450,7 +458,6 @@ func (p *Panel) handleSecurityPresetUndo(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	saved, failed := applySettingsChanges(input, updates)
-	sort.Strings(skipped)
 	updated := panelSettings(r.Context(), access)
 	response := securityPresetUndoResponse{Saved: saved, Skipped: skipped, Failed: failed, Modules: updated.Modules}
 	if len(failed) > 0 {
