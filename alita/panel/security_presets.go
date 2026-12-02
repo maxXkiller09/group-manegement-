@@ -233,13 +233,8 @@ type securityPresetUndoPayload struct {
 }
 
 type securityPresetApplyResponse struct {
-	Saved          []string                  `json:"saved"`
-	Failed         map[string]string         `json:"failed"`
-	Modules        []settingsModule          `json:"modules"`
-	ReadOnly       bool                      `json:"read_only"`
-	ReadOnlyReason string                    `json:"read_only_reason"`
-	Undo           *securityPresetUndoPayload `json:"undo,omitempty"`
-	Error          *apiError                 `json:"error,omitempty"`
+	settingsPatchResponse
+	Undo *securityPresetUndoPayload `json:"undo,omitempty"`
 }
 
 type securityPresetUndoResponse struct {
@@ -350,7 +345,7 @@ func (p *Panel) handleSecurityPresetApply(w http.ResponseWriter, r *http.Request
 		return
 	}
 	saved, failed := applySettingsChanges(input, updates)
-	response := securityPresetApplyResponse{Saved: saved, Failed: failed}
+	response := securityPresetApplyResponse{settingsPatchResponse: settingsPatchResponse{Saved: saved, Failed: failed}}
 	before := make(map[string]json.RawMessage, len(saved))
 	expected := make(map[string]json.RawMessage, len(saved))
 	for _, key := range saved {
