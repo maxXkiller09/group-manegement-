@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/divkix/Alita_Robot/alita/db"
+	"github.com/divkix/Alita_Robot/alita/db/models"
 	chatsettings "github.com/divkix/Alita_Robot/alita/settings"
 )
 
@@ -142,7 +143,7 @@ func (p *Panel) handleSecurityPresetCreate(w http.ResponseWriter, r *http.Reques
 		writeJSONError(w, http.StatusInternalServerError, "preset_save_failed", "could not save this preset")
 		return
 	}
-	p.handleSecurityPresetsGet(w, r)
+	writeJSON(w, http.StatusCreated, map[string]bool{"saved": true})
 }
 
 var (
@@ -156,25 +157,27 @@ func saveSecurityPreset(ctx context.Context, chatID, creatorID int64, name strin
 	}
 	return db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Lock the parent chat row so simultaneous creates cannot exceed the
-		// per-creator limit. The lock is short and shared by all creators in
-		// this chat, avoiding an advisory-lock key collision.
-		var lockedChatID int64
-		if err := tx.Raw("SELECT chat_id FROM chats WHERE chat_id = ? FOR UPDATE", chatID).Scan(&lockedChatID).Error; err != nil {
+		// per-creator limit. SQLite test fixtures ignore the locking clause;
+		// PostgreSQL serializes concurrent creates for the same chat.
+		var chat models.Chat
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("chat_id = ?", chatID).First(&chat).Error; err != nil {
 			return fmt.Errorf("lock chat for preset create: %w", err)
 		}
-		if lockedChatID == 0 {
-			return errors.New("chat does not exist")
-		}
 		var count int64
-		if err := tx.Table("security_presets").Where("chat_id = ? AND creator_user_id = ?", chatID, creatorID).Count(&count).Error; err != nil {
+		if err := tx.Model(&models.SecurityPreset{}).Where("chat_id = ? AND creator_user_id = ?", chatID, creatorID).Count(&count).Error; err != nil {
 			return fmt.Errorf("count security presets: %w", err)
 		}
 		if count >= maxSecurityPresetsPerCreator {
 			return errSecurityPresetLimit
 		}
-		result := tx.Exec(`INSERT INTO security_presets (chat_id, creator_user_id, name, changes)
-			VALUES (?, ?, ?, ?::jsonb)
-			ON CONFLICT (chat_id, creator_user_id, name) DO NOTHING`, chatID, creatorID, name, string(changes))
+		preset := models.SecurityPreset{
+			ChatID: chatID, CreatorUserID: creatorID, Name: name,
+			Changes: json.RawMessage(changes),
+		}
+		result := tx.Clauses(clause.OnConflict{
+			Columns: []clause.Column{{Name: "chat_id"}, {Name: "creator_user_id"}, {Name: "name"}},
+			DoNothing: true,
+		}).Create(&preset)
 		if result.Error != nil {
 			return fmt.Errorf("insert security preset: %w", result.Error)
 		}
