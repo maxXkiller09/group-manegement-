@@ -44,7 +44,15 @@ func TestSecurityPresetKeyWhitelist(t *testing.T) {
 	}
 }
 
+func ensureSecurityPresetTestTable(t *testing.T) {
+	t.Helper()
+	if err := db.DB.AutoMigrate(&models.SecurityPreset{}); err != nil {
+		t.Fatalf("migrate security preset test table: %v", err)
+	}
+}
+
 func TestSecurityPresetLimitIsPrivatePerCreatorAndChat(t *testing.T) {
+	ensureSecurityPresetTestTable(t)
 	chatID := uniquePanelChatID()
 	seedPanelChat(t, chatID, "Private preset scope", fixtureNow)
 	t.Cleanup(func() { db.DB.Where("chat_id = ?", chatID).Delete(&models.SecurityPreset{}) })
@@ -78,6 +86,7 @@ func TestSecurityPresetLimitIsPrivatePerCreatorAndChat(t *testing.T) {
 }
 
 func TestSecurityPresetCreateListApplyAndDeleteAPI(t *testing.T) {
+	ensureSecurityPresetTestTable(t)
 	fixture, chatID := newSettingsFixture(t)
 	t.Cleanup(func() { db.DB.Where("chat_id = ?", chatID).Delete(&models.SecurityPreset{}) })
 	raw := readFixture(t, "initdata_main.txt")
@@ -189,6 +198,7 @@ func TestSecurityPresetCreateListApplyAndDeleteAPI(t *testing.T) {
 }
 
 func TestSecurityPresetRejectsNonSecurityAndInvalidValues(t *testing.T) {
+	ensureSecurityPresetTestTable(t)
 	fixture, chatID := newSettingsFixture(t)
 	t.Cleanup(func() { db.DB.Where("chat_id = ?", chatID).Delete(&models.SecurityPreset{}) })
 	raw := readFixture(t, "initdata_main.txt")
