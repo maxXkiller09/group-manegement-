@@ -123,7 +123,7 @@ func (p *Panel) handleSecurityPresetCreate(w http.ResponseWriter, r *http.Reques
 	updates, fieldErrors := validateSettingsChanges(input, body.Changes, current)
 	if len(fieldErrors) > 0 {
 		writeJSON(w, http.StatusBadRequest, settingsPatchResponse{
-			Error: &apiError{Code: "invalid_preset_changes", Message: "one or more preset values are invalid"},
+			Error:  &apiError{Code: "invalid_preset_changes", Message: "one or more preset values are invalid"},
 			Errors: fieldErrors,
 		})
 		return
