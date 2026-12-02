@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -216,6 +218,109 @@ func (p *Panel) handleSecurityPresetDelete(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
 }
 
+type securityPresetDiff struct {
+	Key     string `json:"key"`
+	Current any    `json:"current"`
+	Target  any    `json:"target"`
+}
+
+type securityPresetPreviewResponse struct {
+	Name    string               `json:"name"`
+	Changes []securityPresetDiff `json:"changes"`
+}
+
+type securityPresetUndoPayload struct {
+	Before   map[string]json.RawMessage `json:"before"`
+	Expected map[string]json.RawMessage `json:"expected"`
+}
+
+type securityPresetApplyResponse struct {
+	Saved          []string                  `json:"saved"`
+	Failed         map[string]string         `json:"failed"`
+	Modules        []settingsModule          `json:"modules"`
+	ReadOnly       bool                      `json:"read_only"`
+	ReadOnlyReason string                    `json:"read_only_reason"`
+	Undo           *securityPresetUndoPayload `json:"undo,omitempty"`
+	Error          *apiError                 `json:"error,omitempty"`
+}
+
+type securityPresetUndoResponse struct {
+	Saved   []string          `json:"saved"`
+	Skipped []string          `json:"skipped"`
+	Failed  map[string]string `json:"failed"`
+	Modules []settingsModule  `json:"modules"`
+	Error   *apiError         `json:"error,omitempty"`
+}
+
+func (p *Panel) loadOwnedSecurityPreset(w http.ResponseWriter, r *http.Request, chatID, creatorID, presetID int64) (securityPresetRecord, map[string]json.RawMessage, bool) {
+	var preset securityPresetRecord
+	if err := db.DB.WithContext(r.Context()).Raw(
+		"SELECT id, name, changes, created_at FROM security_presets WHERE id = ? AND chat_id = ? AND creator_user_id = ?",
+		presetID, chatID, creatorID,
+	).Scan(&preset).Error; err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "preset_read_failed", "could not load this preset")
+		return securityPresetRecord{}, nil, false
+	}
+	if preset.ID == 0 {
+		writeJSONError(w, http.StatusNotFound, "preset_not_found", "this preset was not found")
+		return securityPresetRecord{}, nil, false
+	}
+	var changes map[string]json.RawMessage
+	if err := json.Unmarshal(preset.Changes, &changes); err != nil || len(changes) == 0 {
+		writeJSONError(w, http.StatusConflict, "preset_invalid", "this saved preset is invalid and cannot be applied")
+		return securityPresetRecord{}, nil, false
+	}
+	for key := range changes {
+		if !securityPresetKeyAllowed(key) {
+			writeJSONError(w, http.StatusConflict, "preset_invalid", "this saved preset contains an unsupported setting")
+			return securityPresetRecord{}, nil, false
+		}
+	}
+	return preset, changes, true
+}
+
+func (p *Panel) handleSecurityPresetPreview(w http.ResponseWriter, r *http.Request) {
+	session, access, ok := p.chatRequest(w, r)
+	if !ok || !requireWritable(w, access) {
+		return
+	}
+	if db.DB == nil {
+		writeJSONError(w, http.StatusServiceUnavailable, "database_unavailable", "security presets are temporarily unavailable")
+		return
+	}
+	presetID, ok := parseSecurityPresetID(w, r)
+	if !ok {
+		return
+	}
+	preset, changes, ok := p.loadOwnedSecurityPreset(w, r, access.ChatID, session.User.ID, presetID)
+	if !ok {
+		return
+	}
+	input := chatsettings.WriteContext{Context: r.Context(), ChatID: access.ChatID, Title: access.Title, Bot: p.bot}
+	current := settingsIndex(panelSettings(r.Context(), access))
+	updates, fieldErrors := validateSettingsChanges(input, changes, current)
+	if len(fieldErrors) > 0 {
+		writeJSON(w, http.StatusConflict, settingsPatchResponse{
+			Error: &apiError{Code: "preset_no_longer_valid", Message: "this preset no longer passes current settings validation"},
+			Errors: fieldErrors,
+		})
+		return
+	}
+	keys := make([]string, 0, len(updates))
+	for key := range updates {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	diff := make([]securityPresetDiff, 0, len(keys))
+	for _, key := range keys {
+		field := current[key]
+		if !reflect.DeepEqual(field.Value, updates[key]) {
+			diff = append(diff, securityPresetDiff{Key: key, Current: field.Value, Target: updates[key]})
+		}
+	}
+	writeJSON(w, http.StatusOK, securityPresetPreviewResponse{Name: preset.Name, Changes: diff})
+}
+
 func (p *Panel) handleSecurityPresetApply(w http.ResponseWriter, r *http.Request) {
 	session, access, ok := p.chatRequest(w, r)
 	if !ok || !requireWritable(w, access) {
@@ -229,28 +334,9 @@ func (p *Panel) handleSecurityPresetApply(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	var preset securityPresetRecord
-	if err := db.DB.WithContext(r.Context()).Raw(
-		"SELECT id, name, changes, created_at FROM security_presets WHERE id = ? AND chat_id = ? AND creator_user_id = ?",
-		presetID, access.ChatID, session.User.ID,
-	).Scan(&preset).Error; err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "preset_read_failed", "could not load this preset")
+	_, changes, ok := p.loadOwnedSecurityPreset(w, r, access.ChatID, session.User.ID, presetID)
+	if !ok {
 		return
-	}
-	if preset.ID == 0 {
-		writeJSONError(w, http.StatusNotFound, "preset_not_found", "this preset was not found")
-		return
-	}
-	var changes map[string]json.RawMessage
-	if err := json.Unmarshal(preset.Changes, &changes); err != nil || len(changes) == 0 {
-		writeJSONError(w, http.StatusConflict, "preset_invalid", "this saved preset is invalid and cannot be applied")
-		return
-	}
-	for key := range changes {
-		if !securityPresetKeyAllowed(key) {
-			writeJSONError(w, http.StatusConflict, "preset_invalid", "this saved preset contains an unsupported setting")
-			return
-		}
 	}
 	input := chatsettings.WriteContext{Context: r.Context(), ChatID: access.ChatID, Title: access.Title, Bot: p.bot}
 	current := settingsIndex(panelSettings(r.Context(), access))
@@ -266,14 +352,110 @@ func (p *Panel) handleSecurityPresetApply(w http.ResponseWriter, r *http.Request
 		return
 	}
 	saved, failed := applySettingsChanges(input, updates)
+	response := securityPresetApplyResponse{Saved: saved, Failed: failed}
+	before := make(map[string]json.RawMessage, len(saved))
+	expected := make(map[string]json.RawMessage, len(saved))
+	for _, key := range saved {
+		previous, err := json.Marshal(current[key].Value)
+		if err != nil {
+			continue
+		}
+		after, err := json.Marshal(updates[key])
+		if err != nil {
+			continue
+		}
+		before[key], expected[key] = previous, after
+	}
+	if len(before) > 0 && len(before) == len(expected) {
+		response.Undo = &securityPresetUndoPayload{Before: before, Expected: expected}
+	}
 	updated := panelSettings(r.Context(), access)
-	response := settingsPatchResponse{Saved: saved, Failed: failed, Modules: updated.Modules, ReadOnly: updated.ReadOnly, ReadOnlyReason: updated.ReadOnlyReason}
+	response.Modules, response.ReadOnly, response.ReadOnlyReason = updated.Modules, updated.ReadOnly, updated.ReadOnlyReason
 	if len(failed) > 0 {
 		response.Error = &apiError{Code: "partial_failure", Message: "some preset settings were saved and some were not"}
 		writeJSON(w, http.StatusInternalServerError, response)
 		return
 	}
 	writeJSON(w, http.StatusOK, response)
+}
+
+// Undo restores only fields whose live value still equals the value applied by
+// the preset. Any field changed elsewhere since apply is skipped, never overwritten.
+func (p *Panel) handleSecurityPresetUndo(w http.ResponseWriter, r *http.Request) {
+	session, access, ok := p.chatRequest(w, r)
+	if !ok || !requireWritable(w, access) {
+		return
+	}
+	var body securityPresetUndoPayload
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&body); err != nil || len(body.Before) == 0 || len(body.Before) != len(body.Expected) {
+		writeJSONError(w, http.StatusBadRequest, "invalid_undo", "undo needs matching before and expected settings")
+		return
+	}
+	current := settingsIndex(panelSettings(r.Context(), access))
+	updates := make(map[string]any, len(body.Before))
+	skipped := make([]string, 0)
+	for key, previousRaw := range body.Before {
+		field, exists := current[key]
+		expectedRaw, hasExpected := body.Expected[key]
+		if !exists || !hasExpected || !securityPresetKeyAllowed(key) {
+			writeJSONError(w, http.StatusBadRequest, "invalid_undo", "undo contains an unsupported setting")
+			return
+		}
+		expected, message := decodeSettingValue(field, expectedRaw)
+		if message != "" {
+			writeJSONError(w, http.StatusBadRequest, "invalid_undo", "undo contains an invalid expected value")
+			return
+		}
+		previous, message := decodeSettingValue(field, previousRaw)
+		if message != "" {
+			writeJSONError(w, http.StatusBadRequest, "invalid_undo", "undo contains an invalid previous value")
+			return
+		}
+		if !reflect.DeepEqual(field.Value, expected) {
+			skipped = append(skipped, key)
+			continue
+		}
+		updates[key] = previous
+	}
+	if len(updates) == 0 {
+		sort.Strings(skipped)
+		writeJSON(w, http.StatusOK, securityPresetUndoResponse{Saved: []string{}, Skipped: skipped, Failed: map[string]string{}, Modules: panelSettings(r.Context(), access).Modules})
+		return
+	}
+	input := chatsettings.WriteContext{Context: r.Context(), ChatID: access.ChatID, Title: access.Title, Bot: p.bot}
+	if _, fieldErrors := validateSettingsChanges(input, rawSettingChanges(updates), current); len(fieldErrors) > 0 {
+		writeJSON(w, http.StatusConflict, settingsPatchResponse{
+			Error: &apiError{Code: "undo_no_longer_valid", Message: "the previous values no longer pass current settings validation"},
+			Errors: fieldErrors,
+		})
+		return
+	}
+	if !p.requirePermission(w, r, access, session.User.ID, settingsPermission(updates)) {
+		return
+	}
+	saved, failed := applySettingsChanges(input, updates)
+	sort.Strings(skipped)
+	updated := panelSettings(r.Context(), access)
+	response := securityPresetUndoResponse{Saved: saved, Skipped: skipped, Failed: failed, Modules: updated.Modules}
+	if len(failed) > 0 {
+		response.Error = &apiError{Code: "partial_failure", Message: "some previous settings could not be restored"}
+		writeJSON(w, http.StatusInternalServerError, response)
+		return
+	}
+	writeJSON(w, http.StatusOK, response)
+}
+
+// rawSettingChanges re-encodes typed values so the declaration validator used
+// by the regular settings endpoint remains the single validation authority.
+func rawSettingChanges(values map[string]any) map[string]json.RawMessage {
+	changes := make(map[string]json.RawMessage, len(values))
+	for key, value := range values {
+		encoded, _ := json.Marshal(value)
+		changes[key] = encoded
+	}
+	return changes
 }
 
 func parseSecurityPresetID(w http.ResponseWriter, r *http.Request) (int64, bool) {
