@@ -82,4 +82,4 @@ The primary product goals are **more active users, more connected groups, and be
 
 - PR #86, latest head `6164d8649a9c1c3d6476ad327e08b42524443d64`: Mini App Welcome message editor; CI `46818542890` pending and Documentation `46818542846` in progress. DRAFT, unmerged.
 
-- PR #87, head `f371fe9d5f0185682fba0026e78190943b6a7aaf`: removes clickable group invite URLs from the Mini App Referrals screen while keeping referral attribution; CI `46819513555` running and Documentation passed. DRAFT, unmerged.
+- PR #87, head `f371fe9d5f0185682fba0026e78190943b6a7aaf`: removes clickable group invite URLs from the Mini App Referrals screen while keeping referral attribution; CI `46819513555` and Documentation `46819513607` passed. DRAFT, unmerged.
