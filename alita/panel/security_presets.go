@@ -175,7 +175,7 @@ func saveSecurityPreset(ctx context.Context, chatID, creatorID int64, name strin
 			Changes: json.RawMessage(changes),
 		}
 		result := tx.Clauses(clause.OnConflict{
-			Columns: []clause.Column{{Name: "chat_id"}, {Name: "creator_user_id"}, {Name: "name"}},
+			Columns:   []clause.Column{{Name: "chat_id"}, {Name: "creator_user_id"}, {Name: "name"}},
 			DoNothing: true,
 		}).Create(&preset)
 		if result.Error != nil {
