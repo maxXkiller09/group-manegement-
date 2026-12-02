@@ -61,7 +61,7 @@ func TestSecurityPresetLimitIsPrivatePerCreatorAndChat(t *testing.T) {
 	if err := saveSecurityPreset(context.Background(), chatID, 202, "Private to 202", changes); err != nil {
 		t.Fatalf("second creator should have an independent limit: %v", err)
 	}
-	if err := saveSecurityPreset(context.Background(), chatID+1, 101, "Different chat", changes); err == nil {
+	if err := saveSecurityPreset(context.Background(), chatID-9_000_000_000_000, 101, "Different chat", changes); err == nil {
 		t.Fatal("saving against a chat without a chats row unexpectedly succeeded")
 	}
 
