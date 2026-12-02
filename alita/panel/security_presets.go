@@ -71,16 +71,20 @@ func (p *Panel) handleSecurityPresetsGet(w http.ResponseWriter, r *http.Request)
 		writeJSONError(w, http.StatusServiceUnavailable, "database_unavailable", "security presets are temporarily unavailable")
 		return
 	}
-	presets := make([]securityPresetRecord, 0, maxSecurityPresetsPerCreator)
+	var records []models.SecurityPreset
 	if err := db.DB.WithContext(r.Context()).
-		Table("security_presets").
-		Select("id, name, changes, created_at").
 		Where("chat_id = ? AND creator_user_id = ?", access.ChatID, session.User.ID).
 		Order("created_at ASC, id ASC").
 		Limit(maxSecurityPresetsPerCreator).
-		Scan(&presets).Error; err != nil {
+		Find(&records).Error; err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "preset_read_failed", "could not load saved presets")
 		return
+	}
+	presets := make([]securityPresetRecord, 0, len(records))
+	for _, record := range records {
+		presets = append(presets, securityPresetRecord{
+			ID: record.ID, Name: record.Name, Changes: record.Changes, CreatedAt: record.CreatedAt,
+		})
 	}
 	writeJSON(w, http.StatusOK, securityPresetListResponse{Presets: presets, Limit: maxSecurityPresetsPerCreator})
 }
@@ -246,18 +250,18 @@ type securityPresetUndoResponse struct {
 }
 
 func (p *Panel) loadOwnedSecurityPreset(w http.ResponseWriter, r *http.Request, chatID, creatorID, presetID int64) (securityPresetRecord, map[string]json.RawMessage, bool) {
-	var preset securityPresetRecord
-	if err := db.DB.WithContext(r.Context()).Raw(
-		"SELECT id, name, changes, created_at FROM security_presets WHERE id = ? AND chat_id = ? AND creator_user_id = ?",
-		presetID, chatID, creatorID,
-	).Scan(&preset).Error; err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "preset_read_failed", "could not load this preset")
+	var record models.SecurityPreset
+	if err := db.DB.WithContext(r.Context()).
+		Where("id = ? AND chat_id = ? AND creator_user_id = ?", presetID, chatID, creatorID).
+		First(&record).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			writeJSONError(w, http.StatusNotFound, "preset_not_found", "this preset was not found")
+		} else {
+			writeJSONError(w, http.StatusInternalServerError, "preset_read_failed", "could not load this preset")
+		}
 		return securityPresetRecord{}, nil, false
 	}
-	if preset.ID == 0 {
-		writeJSONError(w, http.StatusNotFound, "preset_not_found", "this preset was not found")
-		return securityPresetRecord{}, nil, false
-	}
+	preset := securityPresetRecord{ID: record.ID, Name: record.Name, Changes: record.Changes, CreatedAt: record.CreatedAt}
 	var changes map[string]json.RawMessage
 	if err := json.Unmarshal(preset.Changes, &changes); err != nil || len(changes) == 0 {
 		writeJSONError(w, http.StatusConflict, "preset_invalid", "this saved preset is invalid and cannot be applied")
