@@ -184,7 +184,7 @@ func TestSecurityPresetCreateListApplyAndDeleteAPI(t *testing.T) {
 		t.Fatalf("flood limit after guarded undo = %d, want external value 20 preserved", flood.Limit)
 	}
 
-	deleted := panelRequest(t, fixture.handler, http.MethodDelete, fmt.Sprintf("%s/%d", path, presetID), raw, "", "")
+	deleted := panelRequest(t, fixture.handler, http.MethodDelete, fmt.Sprintf("%s/%d", path, presetID), raw, "{}", "application/json")
 	if deleted.Code != http.StatusOK {
 		t.Fatalf("delete status = %d, body %s", deleted.Code, deleted.Body.String())
 	}
