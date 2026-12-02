@@ -15,6 +15,7 @@ import (
 	"github.com/divkix/Alita_Robot/alita/config"
 	"github.com/divkix/Alita_Robot/alita/db"
 	"github.com/divkix/Alita_Robot/alita/db/chats"
+	"github.com/divkix/Alita_Robot/alita/db/greetings"
 	"github.com/divkix/Alita_Robot/alita/db/logchannels"
 	"github.com/divkix/Alita_Robot/alita/db/models"
 	dbuser "github.com/divkix/Alita_Robot/alita/db/user"
@@ -1075,4 +1076,66 @@ func TestBotJoinedSupergroupWithMissingMyChatMemberStillWelcomes(t *testing.T) {
 	if calls := moduleSendMessagesToChat(client, chat.Id); len(calls) != 1 {
 		t.Fatalf("group sendMessage calls = %d, want welcome despite missing MyChatMember", len(calls))
 	}
+}
+
+
+func TestBotJoinGoodbyeDefaultAppliesOnlyToNewChatRows(t *testing.T) {
+	useEnglishLocale(t)
+
+	t.Run("new group starts with goodbye disabled", func(t *testing.T) {
+		client := newModuleBotClient()
+		bot := newModuleTestBot(client)
+		chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Brand New Group"}
+		adder := gotgbot.User{Id: 424242, FirstName: "Adder"}
+		ctx := newModuleMessageContext(bot, chat, adder, "bot joined")
+		ctx.MyChatMember = &gotgbot.ChatMemberUpdated{
+			Chat: chat, From: adder,
+			NewChatMember: gotgbot.ChatMemberAdministrator{User: bot.User},
+		}
+		t.Cleanup(func() {
+			db.DB.Where("chat_id = ?", chat.Id).Delete(&models.GreetingSettings{})
+			db.DB.Delete(&models.Chat{}, "chat_id = ?", chat.Id)
+		})
+
+		if err := botJoinedGroup(bot, ctx); err != nil {
+			t.Fatalf("botJoinedGroup() error = %v", err)
+		}
+		DrainUsersAsyncWrites()
+		settings := greetings.GetGreetingSettings(chat.Id)
+		if settings.GoodbyeSettings == nil || settings.GoodbyeSettings.ShouldGoodbye {
+			t.Fatalf("new group goodbye settings = %+v, want disabled", settings.GoodbyeSettings)
+		}
+	})
+
+	t.Run("existing group preference is preserved on re-add", func(t *testing.T) {
+		client := newModuleBotClient()
+		bot := newModuleTestBot(client)
+		chat := gotgbot.Chat{Id: uniqueModuleChatID(), Type: "supergroup", Title: "Existing Group"}
+		adder := gotgbot.User{Id: 424243, FirstName: "Adder"}
+		if err := chats.EnsureChatInDb(chat.Id, chat.Title); err != nil {
+			t.Fatalf("seed existing chat: %v", err)
+		}
+		if err := greetings.SetGoodbyeToggle(chat.Id, true); err != nil {
+			t.Fatalf("enable existing goodbye preference: %v", err)
+		}
+		t.Cleanup(func() {
+			db.DB.Where("chat_id = ?", chat.Id).Delete(&models.GreetingSettings{})
+			db.DB.Delete(&models.Chat{}, "chat_id = ?", chat.Id)
+		})
+		ctx := newModuleMessageContext(bot, chat, adder, "bot re-added")
+		ctx.MyChatMember = &gotgbot.ChatMemberUpdated{
+			Chat: chat, From: adder,
+			OldChatMember: gotgbot.ChatMemberBanned{User: bot.User},
+			NewChatMember: gotgbot.ChatMemberAdministrator{User: bot.User},
+		}
+
+		if err := botJoinedGroup(bot, ctx); err != nil {
+			t.Fatalf("botJoinedGroup() error = %v", err)
+		}
+		DrainUsersAsyncWrites()
+		settings := greetings.GetGreetingSettings(chat.Id)
+		if settings.GoodbyeSettings == nil || !settings.GoodbyeSettings.ShouldGoodbye {
+			t.Fatalf("existing group goodbye settings = %+v, want enabled preference preserved", settings.GoodbyeSettings)
+		}
+	})
 }
