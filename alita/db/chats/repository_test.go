@@ -606,3 +606,32 @@ func TestTouchChatHandlesLegacyRowWithNullAndDefaultFields(t *testing.T) {
 		t.Fatal("legacy last_activity was not populated by TouchChat")
 	}
 }
+
+
+func TestEnsureChatForBotJoinReportsOnlyFirstInsert(t *testing.T) {
+	chatID := int64(-9876543210123)
+	created, err := EnsureChatForBotJoin(chatID, "First title")
+	if err != nil {
+		t.Fatalf("first EnsureChatForBotJoin() error = %v", err)
+	}
+	if !created {
+		t.Fatal("first EnsureChatForBotJoin() created = false, want true")
+	}
+
+	created, err = EnsureChatForBotJoin(chatID, "Updated title")
+	if err != nil {
+		t.Fatalf("second EnsureChatForBotJoin() error = %v", err)
+	}
+	if created {
+		t.Fatal("second EnsureChatForBotJoin() created = true, want false")
+	}
+
+	var chat models.Chat
+	if err := db.DB.Where("chat_id = ?", chatID).First(&chat).Error; err != nil {
+		t.Fatalf("read chat after duplicate ensure: %v", err)
+	}
+	if chat.ChatName != "First title" {
+		t.Fatalf("chat title = %q, want unchanged first title until TouchChat", chat.ChatName)
+	}
+	t.Cleanup(func() { db.DB.Delete(&models.Chat{}, "chat_id = ?", chatID) })
+}
