@@ -46,6 +46,7 @@ func TestSecurityPresetKeyWhitelist(t *testing.T) {
 func TestSecurityPresetLimitIsPrivatePerCreatorAndChat(t *testing.T) {
 	chatID := uniquePanelChatID()
 	seedPanelChat(t, chatID, "Private preset scope", fixtureNow)
+	t.Cleanup(func() { db.DB.Where("chat_id = ?", chatID).Delete(&models.SecurityPreset{}) })
 	changes := []byte(`{"captcha.mode":"text"}`)
 
 	for i := 1; i <= maxSecurityPresetsPerCreator; i++ {
@@ -77,6 +78,7 @@ func TestSecurityPresetLimitIsPrivatePerCreatorAndChat(t *testing.T) {
 
 func TestSecurityPresetCreateListApplyAndDeleteAPI(t *testing.T) {
 	fixture, chatID := newSettingsFixture(t)
+	t.Cleanup(func() { db.DB.Where("chat_id = ?", chatID).Delete(&models.SecurityPreset{}) })
 	raw := readFixture(t, "initdata_main.txt")
 	path := securityPresetsPath(chatID)
 
