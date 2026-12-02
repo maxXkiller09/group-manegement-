@@ -459,12 +459,12 @@ function drawSettings(root, chatID, data, chat = {}) {
 			const writable = field.writable && !readOnly && !lockReason;
 			const row = document.createElement("div");
 			row.className = "setting-row ng-setting-row";
-			if (field.type === "list" || (!field.writable && field.type === "string")) {
+			if (field.type === "list" || (!field.writable && field.type === "string") || (module.key === "greetings" && field.key === "welcome_text")) {
 				row.classList.add("stacked");
 			}
 
 			const control = buildControl(module.key, field, !writable);
-			const isInput = control.tagName === "INPUT" || control.tagName === "SELECT";
+			const isInput = control.tagName === "INPUT" || control.tagName === "SELECT" || control.tagName === "TEXTAREA";
 			const label = textElement(isInput ? "label" : "span", info.label, "setting-name");
 			if (isInput) {
 				control.id = `setting-${key}`;
