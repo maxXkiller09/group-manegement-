@@ -8,7 +8,7 @@ GitHub Issues are disabled for this repository (GitHub API 410). This file is th
 - [x] PR #71 — Night Mode OFF in every Protection Setup preset; merged.
 - [x] PR #75 — complete Commands Guide catalog integration; merged.
 - [x] PR #76 — Mini App feature-parity audit documentation; merged.
-- [ ] PR #78 — anonymous-admin ban/kick alias dispatcher matrix (`/ban`, `/sban`, `/tban`, `/dban`, `/unban`, `/skick`) plus `/restrict` and `/unrestrict` proof-menu checks; DRAFT. Latest head `d292b7687cac79de3164848e9fb353e50815fe78`: CI run `46727767425` and Documentation run `46727767205` both passed. Review/merge and live Telegram verification remain pending. Restrict/unrestrict tests prove the confirmation menu appears without applying an action before selection; they do not exercise the selected callback.
+- [ ] PR #78 — anonymous-admin ban/kick alias dispatcher matrix plus restrict/unrestrict proof and selected-callback tests; DRAFT. Latest head `3cd1424bd3cf209b47322eb8a5ebf111518e65f6`: CI `46736446648` and Documentation `46736446433` passed. Review/merge and live Telegram verification remain pending.
 - [!] PR #77 — typed Mini App locks API remains DRAFT after three CI attempts due gofmt/lint blocker; do not retry without explicit authorization.
 
 
@@ -31,7 +31,7 @@ The primary product goals are **more active users, more connected groups, and be
 
 - [!] Group-to-supergroup migration: PR #65 reached the three-attempt stop rule (complexity 36 > 20). Keep that PR DRAFT; do not retry it. A revised migration design must preserve all FK and non-FK chat references, retain source data on ambiguous collisions, and be separately authorized.
 - [ ] R2 performance measurement: PR #80 adds update-processing latency histogram and startup-duration gauge. CI run `46727081840` and Documentation run `46727081966` both passed on head `ec9cc2512340e5b9f3d3d695c0513d55ed0b3008`. PR remains DRAFT and unmerged; live metrics scraping and p50/p95 baseline are not verified. No performance improvement is claimed. Metrics remain protected by the existing METRICS_AUTH_TOKEN.
-- [ ] R3 saved custom security presets: private per creator and group, maximum 3 per creator/group, additive schema/API, settings-declaration validation, current Telegram rights checks, preview/diff, apply and verified Undo. PR #55's built-in presets do not satisfy this gate.
+- [ ] R3 saved custom security presets: PR #83 adds creator-private list/create/apply/delete API, max 3 per creator/group, additive schema, declaration validation and current-rights recheck. CI run `46813627074` and Documentation run `46813626961` were pending at checklist update. Preview/diff and guarded Undo are not yet implemented; Mini App UI integration and QA remain pending. PR #55 built-in presets do not satisfy this gate.
 - [ ] R5 owner log/broadcast: core implementation is merged through PRs #56/#58/#63. PR #82 adds the exact owner-only `/loggc setup` alias and owner-only `/broadcast_cancel` for pending previews; CI run `46735776328` and Documentation run `46735776180` passed. Remaining gaps: only active groups are targeted (no PM-start/opt-in eligibility field), one delivery attempt per target (no retry), no live progress updates, and real Telegram owner/non-owner checks plus setup of the intended `NexGurd` log group remain unverified. Cancellation does not interrupt an already-running broadcast.
 - [ ] R6 Mini App parity: PR #76 is an inventory only. Complete the remaining Home/Groups/Overview/Security/Moderation/Content Tools/Activity/Commands/Account flows, stale-access/error/empty/loading states, safe BackButton behavior and real-device QA.
 - [ ] Retention: add aggregate D1/D7 returning-member measurements. Referral counts and join totals are acquisition metrics, not retention.
@@ -50,10 +50,10 @@ The primary product goals are **more active users, more connected groups, and be
 - [x] PR C — Mini App direct actions use shared username/numeric resolver and live rights checks: PR #67 merged at `11f348ca58591b94fb7b708b40e610fb98a1769c`; includes NexGuard DB-first username lookup, private-user-only Telegram fallback, numeric IDs, bot/creator protection, and live caller/bot permission tests. CI passed. Telegram behavior not verified.
 - [ ] Full moderation command test matrix and command audit table; PR #70 is merged and PR #78 CI is green; review/merge remains pending. Reconcile remaining `/kick`, `/dkick` alias-level proof/replay and selected `/restrict`/`/unrestrict` callback behavior for reply, username, numeric ID, member/non-member, anonymous admin, bot/channel/creator protection, timed variants, callbacks and PM variants. Add only demonstrated missing regression cases; reduce unnecessary Telegram calls only when tests prove a redundant lookup.
 - [ ] Protection Setup presets, lazy group chooser, rights-aware apply, diff/Undo and BackButton.
-- [ ] Custom security levels: per-user/per-group, max 3, additive schema/endpoints, declarations-based validation, live rights.
+- [ ] Custom security levels: PR #83 backend draft; preview/diff, guarded Undo and Mini App integration still pending.
 - [ ] Home screen: implemented destinations only.
 - [ ] Welcome text editor and typed lock endpoint with exact rights checks; consider media only if file_id-only design adds no server storage/memory.
-- [ ] PR #81 — Goodbye defaults OFF for new groups; migration backfills legacy groups that had no greeting row to the former ON behavior and preserves explicit existing values. Latest CI run `46735936051` is in progress; not merged or deployed.
+
 - [ ] Remaining Commands Guide modules in batches using locale extend_msg; do not invent commands.
 - [ ] Mini App feature-parity gap table.
 
@@ -74,4 +74,5 @@ The primary product goals are **more active users, more connected groups, and be
 - PR #80, head `ec9cc2512340e5b9f3d3d695c0513d55ed0b3008`: CI `46727081840` and Documentation `46727081966` passed. Adds update latency and startup duration metrics; live scraping and p50/p95 baseline remain unverified.
 - PR #81, head `77f51a736c33c131887208f81a82ce00325517d0`: CI `46735936051` and Documentation `46735936102` passed. Adds the new-group Goodbye OFF default while preserving legacy behavior.
 - PR #82, head `401a561d340180c3361e8ea55929029aeb2e52ae`: CI `46735776328` and Documentation `46735776180` passed. Adds owner-only `/loggc setup` and `/broadcast_cancel`; it does not yet add PM broadcast eligibility, retries or progress updates.
+- PR #83, head `a1cbea02234099a0eb9551a42e174cd673432c08`: custom security preset backend draft; CI `46813627074` and Documentation `46813626961` pending at checklist update. Preview/diff, guarded Undo and Mini App UI remain open.
 - These PRs remain DRAFT and unmerged. Green CI is not evidence of live Telegram behavior or a Render deployment.
