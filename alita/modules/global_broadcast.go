@@ -187,9 +187,13 @@ func broadcastRetryDelay(err error) (time.Duration, bool) {
 		}
 	}
 	if delay > broadcastMaxRetryDelay {
-		delay = broadcastMaxRetryDelay
+		return 0, false
 	}
 	return delay, true
+}
+
+func shouldSendBroadcastProgress(processed, total int) bool {
+	return processed > 0 && processed%broadcastProgressEvery == 0 && processed < total
 }
 
 // retryBroadcastSend retries only explicit Telegram rate-limit responses. It
@@ -231,7 +235,7 @@ func deliverBroadcast(b *gotgbot.Bot, preview broadcastPreview) {
 			}
 		}
 		processed := index + 1
-		if processed%broadcastProgressEvery == 0 && processed < len(preview.targets) {
+		if shouldSendBroadcastProgress(processed, len(preview.targets)) {
 			progress := fmt.Sprintf("Broadcast progress: %d/%d processed | Delivered: %d | Failed: %d | Skipped: %d.",
 				processed, len(preview.targets), sent, failed, skipped)
 			if _, err := b.SendMessage(preview.originChatID, progress, nil); err != nil {
