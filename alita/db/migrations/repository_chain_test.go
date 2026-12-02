@@ -207,7 +207,6 @@ func assertJoinRequestCaptchaMigrationIdempotent(t *testing.T, database *gorm.DB
 	}
 }
 
-
 // assertSecurityPresetsConstraints verifies creator-scoped uniqueness, JSON
 // object validation and chat deletion cleanup for private security presets.
 func assertSecurityPresetsConstraints(t *testing.T, database *gorm.DB) {
