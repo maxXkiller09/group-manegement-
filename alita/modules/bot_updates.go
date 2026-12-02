@@ -14,6 +14,7 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"github.com/divkix/Alita_Robot/alita/db/chats"
+	"github.com/divkix/Alita_Robot/alita/db/greetings"
 	"github.com/divkix/Alita_Robot/alita/db/lang"
 	"github.com/divkix/Alita_Robot/alita/db/user"
 	"github.com/divkix/Alita_Robot/alita/i18n"
@@ -85,6 +86,16 @@ func botJoinedGroup(b *gotgbot.Bot, ctx *ext.Context) error {
 	chatID, chatTitle := chat.Id, chat.Title
 	adderID := botJoinActorID(ctx)
 	spawnAsyncUpdate(func() {
+		created, ensureErr := chats.EnsureChatForBotJoin(chatID, chatTitle)
+		if ensureErr != nil {
+			log.WithError(ensureErr).Warnf("[BotUpdates] Failed to detect first bot addition for chat %d", chatID)
+		} else if created {
+			// Goodbye messages are opt-in for genuinely new groups. Existing
+			// groups and bot re-adds retain their previously saved preference.
+			if err := greetings.SetGoodbyeToggle(chatID, false); err != nil {
+				log.WithError(err).Warnf("[BotUpdates] Failed to disable default goodbye for new chat %d", chatID)
+			}
+		}
 		if err := chats.TouchChat(chatID, chatTitle); err != nil {
 			log.WithError(err).Warnf("[BotUpdates] Failed to persist bot addition for chat %d", chatID)
 			return
