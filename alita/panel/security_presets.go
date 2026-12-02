@@ -22,7 +22,7 @@ import (
 
 const maxSecurityPresetsPerCreator = 3
 const maxSecurityPresetNameRunes = 32
-const maxSecurityPresetChanges = 20
+const maxSecurityPresetChanges = 40
 
 var securityPresetModules = map[string]bool{
 	"captcha":   true,
@@ -108,7 +108,7 @@ func (p *Panel) handleSecurityPresetCreate(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if len(body.Changes) == 0 || len(body.Changes) > maxSecurityPresetChanges {
-		writeJSONError(w, http.StatusBadRequest, "invalid_preset_changes", "save between 1 and 20 security settings")
+		writeJSONError(w, http.StatusBadRequest, "invalid_preset_changes", "save between 1 and 40 security settings")
 		return
 	}
 	for key := range body.Changes {
@@ -439,9 +439,14 @@ func (p *Panel) handleSecurityPresetUndo(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	input := chatsettings.WriteContext{Context: r.Context(), ChatID: access.ChatID, Title: access.Title, Bot: p.bot}
-	if _, fieldErrors := validateSettingsChanges(input, rawSettingChanges(updates), current); len(fieldErrors) > 0 {
+	rawChanges, err := rawSettingChanges(updates)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid_undo", "undo values could not be encoded")
+		return
+	}
+	if _, fieldErrors := validateSettingsChanges(input, rawChanges, current); len(fieldErrors) > 0 {
 		writeJSON(w, http.StatusConflict, settingsPatchResponse{
-			Error: &apiError{Code: "undo_no_longer_valid", Message: "the previous values no longer pass current settings validation"},
+			Error:  &apiError{Code: "undo_no_longer_valid", Message: "the previous values no longer pass current settings validation"},
 			Errors: fieldErrors,
 		})
 		return
@@ -463,13 +468,16 @@ func (p *Panel) handleSecurityPresetUndo(w http.ResponseWriter, r *http.Request)
 
 // rawSettingChanges re-encodes typed values so the declaration validator used
 // by the regular settings endpoint remains the single validation authority.
-func rawSettingChanges(values map[string]any) map[string]json.RawMessage {
+func rawSettingChanges(values map[string]any) (map[string]json.RawMessage, error) {
 	changes := make(map[string]json.RawMessage, len(values))
 	for key, value := range values {
-		encoded, _ := json.Marshal(value)
+		encoded, err := json.Marshal(value)
+		if err != nil {
+			return nil, fmt.Errorf("encode setting %s: %w", key, err)
+		}
 		changes[key] = encoded
 	}
-	return changes
+	return changes, nil
 }
 
 func parseSecurityPresetID(w http.ResponseWriter, r *http.Request) (int64, bool) {
