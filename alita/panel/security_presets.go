@@ -18,11 +18,9 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-const (
-	maxSecurityPresetsPerCreator = 3
-	maxSecurityPresetNameRunes  = 32
-	maxSecurityPresetChanges    = 20
-)
+const maxSecurityPresetsPerCreator = 3
+const maxSecurityPresetNameRunes = 32
+const maxSecurityPresetChanges = 20
 
 var securityPresetModules = map[string]bool{
 	"captcha":   true,
