@@ -190,6 +190,7 @@ func TestSecurityPresetCreateListApplyAndDeleteAPI(t *testing.T) {
 
 func TestSecurityPresetRejectsNonSecurityAndInvalidValues(t *testing.T) {
 	fixture, chatID := newSettingsFixture(t)
+	t.Cleanup(func() { db.DB.Where("chat_id = ?", chatID).Delete(&models.SecurityPreset{}) })
 	raw := readFixture(t, "initdata_main.txt")
 	path := securityPresetsPath(chatID)
 	for _, body := range []string{
