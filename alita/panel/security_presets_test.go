@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/divkix/Alita_Robot/alita/db"
+	"github.com/divkix/Alita_Robot/alita/db/antiflood"
 	"github.com/divkix/Alita_Robot/alita/db/models"
 )
 
@@ -106,17 +107,72 @@ func TestSecurityPresetCreateListApplyAndDeleteAPI(t *testing.T) {
 	}
 
 	presetID := response.Presets[0].ID
+	previewPath := fmt.Sprintf("%s/%d/preview", path, presetID)
+	previewed := panelRequest(t, fixture.handler, http.MethodPost, previewPath, raw, `{}`, "application/json")
+	if previewed.Code != http.StatusOK {
+		t.Fatalf("preview status = %d, body %s", previewed.Code, previewed.Body.String())
+	}
+	var preview securityPresetPreviewResponse
+	if err := json.Unmarshal(previewed.Body.Bytes(), &preview); err != nil {
+		t.Fatalf("decode preview: %v", err)
+	}
+	if len(preview.Changes) != 2 {
+		t.Fatalf("preview changes = %+v, want both proposed security changes", preview.Changes)
+	}
+	var captcha models.CaptchaSettings
+	if count := countChatRows(t, &models.CaptchaSettings{}, chatID); count != 0 {
+		t.Fatalf("preview created %d captcha rows, want no writes", count)
+	}
+
 	applyPath := fmt.Sprintf("%s/%d/apply", path, presetID)
 	applied := panelRequest(t, fixture.handler, http.MethodPost, applyPath, raw, `{}`, "application/json")
 	if applied.Code != http.StatusOK {
 		t.Fatalf("apply status = %d, body %s", applied.Code, applied.Body.String())
 	}
-	var captcha models.CaptchaSettings
+	var applyResponse securityPresetApplyResponse
+	if err := json.Unmarshal(applied.Body.Bytes(), &applyResponse); err != nil {
+		t.Fatalf("decode apply response: %v", err)
+	}
+	if applyResponse.Undo == nil || len(applyResponse.Undo.Before) != 2 || len(applyResponse.Undo.Expected) != 2 {
+		t.Fatalf("apply undo payload = %+v, want verified before/expected values", applyResponse.Undo)
+	}
 	if err := db.DB.Where("chat_id = ?", chatID).First(&captcha).Error; err != nil {
 		t.Fatalf("read applied captcha settings: %v", err)
 	}
 	if captcha.CaptchaMode != "text" {
 		t.Fatalf("applied captcha mode = %q, want text", captcha.CaptchaMode)
+	}
+
+	// Simulate another admin changing the flood limit after the preset apply.
+	// Undo must restore only the unchanged captcha field and skip this field.
+	if err := antiflood.SetFloodContext(context.Background(), chatID, 20); err != nil {
+		t.Fatalf("simulate external flood setting change: %v", err)
+	}
+	undoPath := fmt.Sprintf("%s/%d/undo", path, presetID)
+	undoBody, err := json.Marshal(applyResponse.Undo)
+	if err != nil {
+		t.Fatalf("encode undo payload: %v", err)
+	}
+	undone := panelRequest(t, fixture.handler, http.MethodPost, undoPath, raw, string(undoBody), "application/json")
+	if undone.Code != http.StatusOK {
+		t.Fatalf("undo status = %d, body %s", undone.Code, undone.Body.String())
+	}
+	var undoResponse securityPresetUndoResponse
+	if err := json.Unmarshal(undone.Body.Bytes(), &undoResponse); err != nil {
+		t.Fatalf("decode undo response: %v", err)
+	}
+	if len(undoResponse.Saved) != 1 || undoResponse.Saved[0] != "captcha.mode" || len(undoResponse.Skipped) != 1 || undoResponse.Skipped[0] != "antiflood.limit" {
+		t.Fatalf("undo result = %+v, want captcha restored and externally changed flood limit skipped", undoResponse)
+	}
+	if err := db.DB.Where("chat_id = ?", chatID).First(&captcha).Error; err != nil {
+		t.Fatalf("read restored captcha settings: %v", err)
+	}
+	if captcha.CaptchaMode != "math" {
+		t.Fatalf("restored captcha mode = %q, want math", captcha.CaptchaMode)
+	}
+	flood := antiflood.GetFloodContext(context.Background(), chatID)
+	if flood.Limit != 20 {
+		t.Fatalf("flood limit after guarded undo = %d, want external value 20 preserved", flood.Limit)
 	}
 
 	deleted := panelRequest(t, fixture.handler, http.MethodDelete, fmt.Sprintf("%s/%d", path, presetID), raw, "", "")
