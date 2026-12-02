@@ -11,6 +11,7 @@ const readOnlyMessages = {
 const fieldInfo = {
 	"language.code": { label: "Language", hint: "The language of my replies in this chat" },
 	"greetings.welcome_enabled": { label: "Welcome new members" },
+	"greetings.welcome_text": { label: "Welcome message", hint: "Text sent to new members. Supports up to 1,024 characters." },
 	"greetings.clean_welcome": { label: "Delete the previous welcome", hint: "Keep only the latest welcome message" },
 	"greetings.goodbye_enabled": { label: "Say goodbye to leaving members" },
 	"greetings.clean_goodbye": { label: "Delete the previous goodbye" },
@@ -203,6 +204,16 @@ function buildControl(moduleKey, field, disabled) {
 		input.value = String(field.value);
 		input.disabled = disabled;
 		return input;
+	}
+	if (moduleKey === "greetings" && field.key === "welcome_text" && field.writable) {
+		const textarea = document.createElement("textarea");
+		textarea.className = "setting-textarea";
+		textarea.rows = 4;
+		textarea.maxLength = 1024;
+		textarea.value = String(field.value ?? "");
+		textarea.disabled = disabled;
+		textarea.setAttribute("aria-label", "Welcome message");
+		return textarea;
 	}
 	if (field.writable) {
 		const input = document.createElement("input");
