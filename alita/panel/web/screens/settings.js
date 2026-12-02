@@ -285,6 +285,9 @@ function fieldLockReason(moduleKey, fieldKey, rights, botAdmin) {
 		(!rights.can_change_info || (fieldKey === "clean_service" && !botAdmin))) {
 		return "Clean settings ke liye Change group info permission aur zaroori bot admin access chahiye.";
 	}
+	if (moduleKey === "greetings" && fieldKey === "welcome_text" && !rights.can_change_info) {
+		return "Welcome message badalne ke liye Change group info permission chahiye.";
+	}
 	return "";
 }
 
