@@ -13,6 +13,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	log "github.com/sirupsen/logrus"
+
 	"github.com/divkix/Alita_Robot/alita/db"
 	"github.com/divkix/Alita_Robot/alita/db/models"
 	chatsettings "github.com/divkix/Alita_Robot/alita/settings"
