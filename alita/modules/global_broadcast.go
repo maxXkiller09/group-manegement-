@@ -3,6 +3,7 @@ package modules
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -21,7 +22,10 @@ import (
 const (
 	globalLogChatKey    = "alita:ops:global_log_chat"
 	broadcastPreviewTTL = 2 * time.Minute
-	broadcastRateLimit  = 40 * time.Millisecond
+	broadcastRateLimit       = 40 * time.Millisecond
+	broadcastProgressEvery   = 10
+	broadcastMaxRetries      = 2
+	broadcastMaxRetryDelay   = 30 * time.Second
 )
 
 type broadcastPreview struct {
@@ -29,6 +33,7 @@ type broadcastPreview struct {
 	originChatID int64
 	message      string
 	targetCount  int
+	targets      []int64
 	expiresAt    time.Time
 }
 
@@ -104,7 +109,8 @@ func (moduleStruct) broadcastPreviewCommand(c *helpers.CommandContext) error {
 		_, _ = c.Msg.Reply(c.Bot, "Message must contain text and be no longer than 4,000 characters.", nil)
 		return ext.EndGroups
 	}
-	targetCount := len(activeBroadcastTargets())
+	targets := activeBroadcastTargets()
+	targetCount := len(targets)
 	if targetCount == 0 {
 		_, _ = c.Msg.Reply(c.Bot, "There are no active registered groups to broadcast to.", nil)
 		return ext.EndGroups
@@ -120,6 +126,7 @@ func (moduleStruct) broadcastPreviewCommand(c *helpers.CommandContext) error {
 		originChatID: c.Chat.Id,
 		message:      messageText,
 		targetCount:  targetCount,
+		targets:      targets,
 		expiresAt:    time.Now().Add(broadcastPreviewTTL),
 	}
 	broadcastState.Unlock()
@@ -161,37 +168,98 @@ func (moduleStruct) confirmBroadcast(c *helpers.CommandContext) error {
 	return ext.EndGroups
 }
 
+func broadcastRetryDelay(err error) (time.Duration, bool) {
+	if err == nil {
+		return 0, false
+	}
+	message := strings.ToLower(err.Error())
+	if !strings.Contains(message, "too many requests") &&
+		!strings.Contains(message, "retry after") &&
+		!strings.Contains(message, "429") {
+		return 0, false
+	}
+	delay := time.Second
+	if _, suffix, found := strings.Cut(message, "retry after "); found {
+		if token := strings.Fields(suffix); len(token) > 0 {
+			if seconds, parseErr := strconv.Atoi(strings.TrimRight(token[0], ".,;")); parseErr == nil && seconds > 0 {
+				delay = time.Duration(seconds) * time.Second
+			}
+		}
+	}
+	if delay > broadcastMaxRetryDelay {
+		delay = broadcastMaxRetryDelay
+	}
+	return delay, true
+}
+
+// retryBroadcastSend retries only explicit Telegram rate-limit responses. It
+// never retries network/timeout errors because Telegram may have accepted the
+// original send before the connection failed.
+func retryBroadcastSend(send func() error, wait func(time.Duration), delayFor func(error) (time.Duration, bool)) error {
+	for attempt := 0; ; attempt++ {
+		err := send()
+		if err == nil {
+			return nil
+		}
+		delay, retryable := delayFor(err)
+		if !retryable || attempt >= broadcastMaxRetries {
+			return err
+		}
+		wait(delay)
+	}
+}
+
 func deliverBroadcast(b *gotgbot.Bot, preview broadcastPreview) {
-	targets := activeBroadcastTargets()
-	sent, failed := 0, 0
-	for _, chatID := range targets {
-		_, err := b.SendMessage(chatID, preview.message, nil)
-		if err != nil {
-			failed++
-			log.WithFields(log.Fields{"chat_id": chatID, "error": err}).Warn("[GlobalBroadcast] delivery failed")
+	active := make(map[int64]bool)
+	for _, chatID := range activeBroadcastTargets() {
+		active[chatID] = true
+	}
+	sent, failed, skipped := 0, 0, 0
+	for index, chatID := range preview.targets {
+		if !active[chatID] {
+			skipped++
 		} else {
-			sent++
+			err := retryBroadcastSend(func() error {
+				_, sendErr := b.SendMessage(chatID, preview.message, nil)
+				return sendErr
+			}, time.Sleep, broadcastRetryDelay)
+			if err != nil {
+				failed++
+				log.WithFields(log.Fields{"chat_id": chatID, "error": err}).Warn("[GlobalBroadcast] delivery failed")
+			} else {
+				sent++
+			}
+		}
+		processed := index + 1
+		if processed%broadcastProgressEvery == 0 && processed < len(preview.targets) {
+			progress := fmt.Sprintf("Broadcast progress: %d/%d processed | Delivered: %d | Failed: %d | Skipped: %d.",
+				processed, len(preview.targets), sent, failed, skipped)
+			if _, err := b.SendMessage(preview.originChatID, progress, nil); err != nil {
+				log.WithError(err).Warn("[GlobalBroadcast] progress update failed")
+			}
 		}
 		time.Sleep(broadcastRateLimit)
 	}
 
-	summary := fmt.Sprintf("Broadcast completed. Delivered: %d | Failed: %d | Attempted: %d.", sent, failed, len(targets))
+	attempted := sent + failed
+	summary := fmt.Sprintf("Broadcast completed. Delivered: %d | Failed: %d | Skipped: %d | Attempted: %d | Previewed: %d.",
+		sent, failed, skipped, attempted, len(preview.targets))
 	if _, err := b.SendMessage(preview.originChatID, summary, nil); err != nil {
 		log.Errorf("[GlobalBroadcast] could not send owner delivery summary: %v", err)
 	}
-	auditGlobalBroadcast(b, preview.ownerID, sent, failed, len(targets))
+	auditGlobalBroadcast(b, preview.ownerID, sent, failed, skipped, attempted)
 	broadcastState.Lock()
 	broadcastState.running = false
 	broadcastState.Unlock()
 }
 
-func auditGlobalBroadcast(b *gotgbot.Bot, ownerID int64, sent, failed, attempted int) {
+func auditGlobalBroadcast(b *gotgbot.Bot, ownerID int64, sent, failed, skipped, attempted int) {
 	logChatID, err := getGlobalLogChat()
 	if err != nil {
 		log.Warnf("[GlobalBroadcast] audit skipped: %v", err)
 		return
 	}
-	text := fmt.Sprintf("GLOBAL BROADCAST\nOwner ID: %d\nDelivered: %d\nFailed: %d\nAttempted: %d", ownerID, sent, failed, attempted)
+	text := fmt.Sprintf("GLOBAL BROADCAST\nOwner ID: %d\nDelivered: %d\nFailed: %d\nSkipped: %d\nAttempted: %d", ownerID, sent, failed, skipped, attempted)
 	if _, err := b.SendMessage(logChatID, text, nil); err != nil {
 		log.Errorf("[GlobalBroadcast] audit delivery failed: %v", err)
 	}
