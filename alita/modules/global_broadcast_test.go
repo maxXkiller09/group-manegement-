@@ -29,7 +29,6 @@ func TestValidBroadcastMessageUsesTelegramUTF16Limit(t *testing.T) {
 	}
 }
 
-
 func TestBroadcastRetryDelayOnlyRetriesTelegramRateLimits(t *testing.T) {
 	tests := []struct {
 		name      string
