@@ -356,7 +356,7 @@ function securityDashboard(data, chat) {
 
 // drawSettings renders the grouped form and returns helpers so a failed save
 // can mark fields and put back what the admin typed.
-function drawSettings(root, chatID, data, chat = {}) {
+function drawSettings(root, chatID, data, chat = {}, pendingUndo = null) {
 	clear(root);
 	// A focused input removed with the screen still fires change on blur, and
 	// a save can answer after the user left; once the screen is left, neither
@@ -626,10 +626,11 @@ function drawSettings(root, chatID, data, chat = {}) {
 			rights: result.rights ?? data.rights ?? null,
 			read_only: result.read_only,
 			read_only_reason: result.read_only_reason,
-		}, chat);
+		}, chat, pendingUndo);
 	}
 
 	root.append(form);
+	mountSecurityPresets(root, chatID, data, changes, active, pendingUndo, (undo) => renderSettings(root, chatID, chat, undo));
 	syncBar();
 	return {
 		showErrors,
@@ -639,6 +640,258 @@ function drawSettings(root, chatID, data, chat = {}) {
 			}
 		},
 	};
+}
+
+const SECURITY_PRESET_MODULES = new Set(["captcha", "antiflood", "antispam", "antiraid", "warns", "nightmode"]);
+
+function presetSnapshot(data, pendingChanges) {
+	const values = {};
+	const modules = Array.isArray(data.modules) ? data.modules : [];
+	const nightModeEnabled = pendingChanges.has("nightmode.enabled")
+		? pendingChanges.get("nightmode.enabled")
+		: Boolean(modules.find((module) => module.key === "nightmode")?.fields?.find((field) => field.key === "enabled")?.value);
+	for (const module of modules) {
+		if (!SECURITY_PRESET_MODULES.has(module.key)) continue;
+		for (const field of module.fields || []) {
+			if (!field.writable) continue;
+			if (module.key === "nightmode" && field.key !== "enabled" && !nightModeEnabled) continue;
+			const key = module.key + "." + field.key;
+			values[key] = pendingChanges.has(key) ? pendingChanges.get(key) : field.value;
+		}
+	}
+	return values;
+}
+
+function presetDisplayValue(value) {
+	if (typeof value === "boolean") return value ? "ON" : "OFF";
+	if (value === null || value === undefined || value === "") return "Not set";
+	return String(value);
+}
+
+function presetSettingLabel(key, data) {
+	const [moduleKey, fieldKey] = key.split(".");
+	const module = data.modules?.find((item) => item.key === moduleKey);
+	const field = module?.fields?.find((item) => item.key === fieldKey);
+	return field ? infoFor(moduleKey, field).label : key;
+}
+
+function presetButton(label, className, onClick, disabled = false) {
+	const button = document.createElement("button");
+	button.type = "button";
+	button.className = className;
+	button.textContent = label;
+	button.disabled = disabled;
+	button.addEventListener("click", onClick);
+	return button;
+}
+
+function mountSecurityPresets(root, chatID, data, pendingChanges, active, pendingUndo, refresh) {
+	const section = document.createElement("section");
+	section.className = "ng-custom-presets";
+	const heading = document.createElement("div");
+	heading.className = "ng-custom-presets-heading";
+	heading.append(
+		textElement("h3", "MY CUSTOM SECURITY PRESETS", "ng-section-label"),
+		textElement("p", "Private to your Telegram admin account. Maximum 3 presets per group.", "ng-custom-presets-hint"),
+	);
+	section.append(heading);
+
+	const undoCard = document.createElement("div");
+	if (pendingUndo?.presetID && pendingUndo?.payload) {
+		undoCard.className = "ng-preset-undo";
+		undoCard.append(textElement("p", "Last preset apply can be undone. NexGuard will skip settings changed elsewhere.", "ng-custom-presets-hint"));
+		const undoButton = presetButton("Undo last apply", "secondary", async () => {
+			undoButton.disabled = true;
+			undoButton.textContent = "Undoing…";
+			try {
+				const result = await api(`chats/${encodeURIComponent(chatID)}/security-presets/${encodeURIComponent(pendingUndo.presetID)}/undo`, {
+					method: "POST",
+					body: pendingUndo.payload,
+				});
+				if (!active) return;
+				haptic("success");
+				const skipped = Array.isArray(result.skipped) ? result.skipped.length : 0;
+				toast(skipped ? `Undo complete. ${skipped} externally changed setting(s) were kept.` : "Previous settings restored.");
+				refresh(null);
+			} catch (error) {
+				if (!active) return;
+				undoButton.disabled = false;
+				undoButton.textContent = "Undo last apply";
+				toast(errorMessage(error, "Could not undo this preset."), "error");
+			}
+		});
+		undoCard.append(undoButton);
+		section.append(undoCard);
+	}
+
+	const create = document.createElement("form");
+	create.className = "ng-preset-create";
+	create.noValidate = true;
+	const name = document.createElement("input");
+	name.type = "text";
+	name.maxLength = 32;
+	name.placeholder = "Preset name";
+	name.setAttribute("aria-label", "Custom security preset name");
+	name.autocomplete = "off";
+	const save = presetButton("Save current security setup", "primary", () => create.requestSubmit(), Boolean(data.read_only));
+	const saveError = textElement("p", "", "field-error");
+	create.append(name, save, saveError);
+	if (!data.read_only) section.append(create);
+
+	const list = document.createElement("div");
+	list.className = "ng-custom-presets-list";
+	section.append(list);
+	root.append(section);
+
+	const basePath = `chats/${encodeURIComponent(chatID)}/security-presets`;
+	const load = async () => {
+		list.replaceChildren(loading("Loading your presets…"));
+		try {
+			const result = await api(basePath);
+			if (!active) return;
+			const presets = Array.isArray(result.presets) ? result.presets : [];
+			list.replaceChildren();
+			const count = textElement("p", `${presets.length} of ${result.limit ?? 3} saved`, "ng-custom-presets-count");
+			list.append(count);
+			if (presets.length === 0) {
+				list.append(textElement("p", "No custom presets saved yet.", "ng-custom-presets-empty"));
+			}
+			for (const preset of presets) {
+				const card = document.createElement("article");
+				card.className = "ng-preset-card";
+				const top = document.createElement("div");
+				top.className = "ng-preset-card-top";
+				top.append(textElement("strong", preset.name, "ng-preset-name"));
+				const actions = document.createElement("div");
+				actions.className = "ng-preset-actions";
+				const previewButton = presetButton("Preview", "secondary", async () => {
+					previewButton.disabled = true;
+					previewButton.textContent = "Loading…";
+					try {
+						const preview = await api(`${basePath}/${encodeURIComponent(preset.id)}/preview`, { method: "POST", body: {} });
+						if (!active) return;
+						previewButton.disabled = false;
+						previewButton.textContent = "Refresh preview";
+						previewBox.replaceChildren();
+						previewBox.append(textElement("strong", "Changes before applying", "ng-preset-preview-title"));
+						if (!preview.changes?.length) {
+							previewBox.append(textElement("p", "This preset already matches the current settings.", "ng-custom-presets-hint"));
+							return;
+						}
+						for (const change of preview.changes) {
+							const row = document.createElement("div");
+							row.className = "ng-preset-diff-row";
+							row.append(
+								textElement("span", presetSettingLabel(change.key, data), "ng-preset-diff-label"),
+								textElement("span", `${presetDisplayValue(change.current)} → ${presetDisplayValue(change.target)}`, "ng-preset-diff-values"),
+							);
+							previewBox.append(row);
+						}
+						previewBox.append(presetButton("Apply preset", "primary", async () => {
+							const applyButton = previewBox.querySelector("button");
+							if (applyButton) {
+								applyButton.disabled = true;
+								applyButton.textContent = "Applying…";
+							}
+							try {
+								const applied = await api(`${basePath}/${encodeURIComponent(preset.id)}/apply`, { method: "POST", body: {} });
+								if (!active) return;
+								haptic("success");
+								toast("Custom security preset applied.");
+								refresh(applied.undo ? { presetID: preset.id, payload: applied.undo } : null);
+							} catch (error) {
+								if (!active) return;
+								if (error.payload?.undo) {
+									refresh({ presetID: preset.id, payload: error.payload.undo });
+									return;
+								}
+								if (applyButton) {
+									applyButton.disabled = false;
+									applyButton.textContent = "Apply preset";
+								}
+								toast(errorMessage(error, "Could not apply this preset."), "error");
+							}
+						}));
+					} catch (error) {
+						if (!active) return;
+						previewButton.disabled = false;
+						previewButton.textContent = "Preview";
+						previewBox.replaceChildren(textElement("p", errorMessage(error, "Could not preview this preset."), "field-error"));
+					}
+				});
+				const previewBox = document.createElement("div");
+				previewBox.className = "ng-preset-preview";
+				const deleteButton = presetButton("Delete", "link-button", async () => {
+					if (deleteButton.dataset.confirm !== "yes") {
+						deleteButton.dataset.confirm = "yes";
+						deleteButton.textContent = "Confirm delete";
+						return;
+					}
+					deleteButton.disabled = true;
+					try {
+						await api(`${basePath}/${encodeURIComponent(preset.id)}`, { method: "DELETE" });
+						if (!active) return;
+						toast("Preset deleted.");
+						await load();
+					} catch (error) {
+						if (!active) return;
+						deleteButton.disabled = false;
+						deleteButton.dataset.confirm = "no";
+						deleteButton.textContent = "Delete";
+						toast(errorMessage(error, "Could not delete this preset."), "error");
+					}
+				});
+				actions.append(previewButton, deleteButton);
+				top.append(actions);
+				card.append(top, previewBox);
+				list.append(card);
+			}
+			if (!data.read_only) {
+				const atLimit = presets.length >= (result.limit ?? 3);
+				name.disabled = atLimit;
+				save.disabled = atLimit;
+				save.textContent = atLimit ? "3 presets saved" : "Save current security setup";
+			}
+		} catch (error) {
+			if (!active) return;
+			list.replaceChildren(
+				textElement("p", errorMessage(error, "Could not load your custom presets."), "field-error"),
+				presetButton("Retry", "secondary", load),
+			);
+		}
+	};
+
+	create.addEventListener("submit", async (event) => {
+		event.preventDefault();
+		const presetName = name.value.trim();
+		const changes = presetSnapshot(data, pendingChanges);
+		if (!presetName) {
+			saveError.textContent = "Enter a name for this preset.";
+			name.focus();
+			return;
+		}
+		if (Object.keys(changes).length === 0) {
+			saveError.textContent = "No security settings are available to save.";
+			return;
+		}
+		save.disabled = true;
+		save.textContent = "Saving…";
+		saveError.textContent = "";
+		try {
+			await api(basePath, { method: "POST", body: { name: presetName, changes } });
+			if (!active) return;
+			name.value = "";
+			toast("Custom preset saved.");
+			haptic("success");
+			await load();
+		} catch (error) {
+			if (!active) return;
+			save.disabled = false;
+			save.textContent = "Save current security setup";
+			saveError.textContent = errorMessage(error, "Could not save this preset.");
+		}
+	});
+	load();
 }
 
 // setClosingConfirmation makes Telegram ask before closing the Mini App while
@@ -656,7 +909,7 @@ function setClosingConfirmation(enabled) {
 	}
 }
 
-export async function renderSettings(root, chatID, chat = {}) {
+export async function renderSettings(root, chatID, chat = {}, pendingUndo = null) {
 	clear(root);
 	root.append(loading("Loading settings…"));
 	const route = window.location.hash;
@@ -675,5 +928,5 @@ export async function renderSettings(root, chatID, chat = {}) {
 	if (window.location.hash !== route) {
 		return;
 	}
-	drawSettings(root, chatID, data, chat);
+	drawSettings(root, chatID, data, chat, pendingUndo);
 }
