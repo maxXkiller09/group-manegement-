@@ -626,6 +626,7 @@ func containsString(values []string, want string) bool {
 
 func TestSettingsPatchWelcomeTextPreservesExistingMediaMetadata(t *testing.T) {
 	fixture, chatID := newSettingsFixture(t)
+	t.Cleanup(func() { db.DB.Where("chat_id = ?", chatID).Delete(&models.GreetingSettings{}) })
 	const existingFileID = "existing-welcome-photo"
 	const existingMediaType = 2
 	if err := greetings.SetWelcomeText(chatID, "Old welcome", existingFileID, nil, existingMediaType); err != nil {
