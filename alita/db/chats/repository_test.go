@@ -609,6 +609,7 @@ func TestTouchChatHandlesLegacyRowWithNullAndDefaultFields(t *testing.T) {
 
 
 func TestEnsureChatForBotJoinReportsOnlyFirstInsert(t *testing.T) {
+	withChatSQLite(t)
 	chatID := int64(-9876543210123)
 	created, err := EnsureChatForBotJoin(chatID, "First title")
 	if err != nil {
