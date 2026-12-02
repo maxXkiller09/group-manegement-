@@ -630,7 +630,10 @@ function drawSettings(root, chatID, data, chat = {}, pendingUndo = null) {
 	}
 
 	root.append(form);
-	mountSecurityPresets(root, chatID, data, changes, active, pendingUndo, (undo) => renderSettings(root, chatID, chat, undo));
+	mountSecurityPresets(root, chatID, data, changes, active, pendingUndo, (undo) => {
+		leaveScreen();
+		return renderSettings(root, chatID, chat, undo);
+	});
 	syncBar();
 	return {
 		showErrors,
