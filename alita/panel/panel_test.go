@@ -64,6 +64,7 @@ func TestMain(m *testing.M) {
 		&models.ChatTimezone{},
 		&models.NightModeSettings{},
 		&models.EphemeralSettings{},
+		&models.SecurityPreset{},
 	))
 }
 
