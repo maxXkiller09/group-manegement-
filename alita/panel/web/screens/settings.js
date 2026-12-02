@@ -697,7 +697,7 @@ function mountSecurityPresets(root, chatID, data, pendingChanges, active, pendin
 	section.append(heading);
 
 	const undoCard = document.createElement("div");
-	if (pendingUndo?.presetID && pendingUndo?.payload) {
+	if (!data.read_only && pendingUndo?.presetID && pendingUndo?.payload) {
 		undoCard.className = "ng-preset-undo";
 		undoCard.append(textElement("p", "Last preset apply can be undone. NexGuard will skip settings changed elsewhere.", "ng-custom-presets-hint"));
 		const undoButton = presetButton("Undo last apply", "secondary", async () => {
@@ -841,8 +841,10 @@ function mountSecurityPresets(root, chatID, data, pendingChanges, active, pendin
 						toast(errorMessage(error, "Could not delete this preset."), "error");
 					}
 				});
-				actions.append(previewButton, deleteButton);
-				top.append(actions);
+				if (!data.read_only) {
+					actions.append(previewButton, deleteButton);
+					top.append(actions);
+				}
 				card.append(top, previewBox);
 				list.append(card);
 			}
