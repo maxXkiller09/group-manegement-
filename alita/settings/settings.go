@@ -104,7 +104,7 @@ type State struct {
 
 var declarations = []*Declaration{
 	RaidTime, RaidActionTime, AutoAntiRaidThreshold,
-	Welcome, Goodbye, CleanWelcome, CleanGoodbye, CleanService, AutoApprove,
+	Welcome, WelcomeText, Goodbye, CleanWelcome, CleanGoodbye, CleanService, AutoApprove,
 	CaptchaEnabled, CaptchaJoinRequests, CaptchaMode, CaptchaTimeout, CaptchaAction, CaptchaMaxAttempts,
 	FloodLimit, FloodDelete, WarnLimit, WarnExpiry,
 	FloodMode, FloodActionTime, WarnMode, WarnActionTime,
