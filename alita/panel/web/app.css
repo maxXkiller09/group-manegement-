@@ -518,13 +518,33 @@ textarea {
 
 .setting-row input[type="text"],
 .setting-row input[type="number"],
-.setting-row select {
+.setting-row select,
+.setting-row textarea.setting-textarea {
 	min-height: 36px;
 	padding: 6px 10px;
 }
 
 .setting-row select {
 	max-width: 100%;
+}
+
+.setting-row textarea.setting-textarea {
+	width: 100%;
+	min-height: 96px;
+	max-width: 100%;
+	padding: 9px 11px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-small);
+	background: color-mix(in srgb, var(--bg) 72%, transparent);
+	color: var(--text);
+	font: inherit;
+	font-size: 12px;
+	line-height: 1.5;
+	resize: vertical;
+}
+
+.setting-row textarea.setting-textarea:disabled {
+	opacity: .65;
 }
 
 .setting-row input[type="number"] {
@@ -1702,7 +1722,8 @@ body.keyboard-open { padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
 .ng-setting-row input.switch:checked { border-color: rgba(72,160,255,.75); background: linear-gradient(110deg,#398bff,#7655e9); }
 .ng-setting-row input.switch:checked::before { transform: translateX(19px); }
 .ng-setting-row input.switch:disabled { opacity: .48; cursor: not-allowed; }
-.ng-setting-row select, .ng-setting-row input[type="text"], .ng-setting-row input[type="number"] { min-height: 40px; max-width: 100%; padding: 8px 10px; font-size: 11px; }
+.ng-setting-row select, .ng-setting-row input[type="text"], .ng-setting-row input[type="number"], .ng-setting-row textarea.setting-textarea { min-height: 40px; max-width: 100%; padding: 8px 10px; font-size: 11px; }
+.ng-setting-row textarea.setting-textarea { min-height: 92px; width: 100%; line-height: 1.5; }
 .ng-setting-row.stacked { align-items: start; }
 .ng-setting-row.stacked .setting-head { align-items: flex-start; }
 .ng-setting-row.stacked .setting-value { max-width: 100%; }
