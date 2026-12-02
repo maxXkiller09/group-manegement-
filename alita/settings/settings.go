@@ -104,7 +104,7 @@ type State struct {
 
 var declarations = []*Declaration{
 	RaidTime, RaidActionTime, AutoAntiRaidThreshold,
-	Welcome, WelcomeText, Goodbye, CleanWelcome, CleanGoodbye, CleanService, AutoApprove,
+	Welcome, Goodbye, CleanWelcome, CleanGoodbye, CleanService, AutoApprove,
 	CaptchaEnabled, CaptchaJoinRequests, CaptchaMode, CaptchaTimeout, CaptchaAction, CaptchaMaxAttempts,
 	FloodLimit, FloodDelete, WarnLimit, WarnExpiry,
 	FloodMode, FloodActionTime, WarnMode, WarnActionTime,
@@ -118,14 +118,24 @@ var declarations = []*Declaration{
 	DeleteDisabledCommands, QuietFed, EphemeralReplies,
 }
 
-// All iterates every declared setting in registration order.
+// panelOnlyDeclarations are editable Mini App fields that intentionally have
+// no /settings command or inline-button contract.
+var panelOnlyDeclarations = []*Declaration{WelcomeText}
+
+// All iterates the shared command/button declarations in registration order.
 func All() iter.Seq[*Declaration] {
 	return slices.Values(declarations)
 }
 
-// Lookup returns the declaration for a wire key such as antiraid.raid_time.
+// Lookup returns a declaration for a wire key such as antiraid.raid_time,
+// including panel-only fields that do not appear in All().
 func Lookup(key string) (*Declaration, bool) {
 	for _, declaration := range declarations {
+		if declaration.Key == key {
+			return declaration, true
+		}
+	}
+	for _, declaration := range panelOnlyDeclarations {
 		if declaration.Key == key {
 			return declaration, true
 		}
