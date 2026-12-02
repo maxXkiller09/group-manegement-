@@ -1,0 +1,282 @@
+package panel
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/divkix/Alita_Robot/alita/db"
+	chatsettings "github.com/divkix/Alita_Robot/alita/settings"
+)
+
+const (
+	maxSecurityPresetsPerCreator = 3
+	maxSecurityPresetNameRunes  = 32
+	maxSecurityPresetChanges    = 20
+)
+
+var securityPresetModules = map[string]bool{
+	"captcha":   true,
+	"antiflood": true,
+	"antispam":  true,
+	"antiraid":  true,
+	"warns":     true,
+	"nightmode": true,
+}
+
+type securityPresetRecord struct {
+	ID        int64           `json:"id" gorm:"column:id"`
+	Name      string          `json:"name" gorm:"column:name"`
+	Changes   json.RawMessage `json:"changes" gorm:"column:changes"`
+	CreatedAt time.Time       `json:"created_at" gorm:"column:created_at"`
+}
+
+type securityPresetCreateRequest struct {
+	Name    string                     `json:"name"`
+	Changes map[string]json.RawMessage `json:"changes"`
+}
+
+type securityPresetListResponse struct {
+	Presets []securityPresetRecord `json:"presets"`
+	Limit   int                    `json:"limit"`
+}
+
+// Security presets are private to the creator within one group. Only security
+// settings are accepted; values are validated against the same declarations as
+// PATCH /settings and are validated again when a preset is applied.
+func securityPresetKeyAllowed(key string) bool {
+	module, field, ok := strings.Cut(key, ".")
+	if !ok || field == "" || !securityPresetModules[module] {
+		return false
+	}
+	declaration, exists := chatsettings.Lookup(key)
+	return exists && declaration != nil
+}
+
+func (p *Panel) handleSecurityPresetsGet(w http.ResponseWriter, r *http.Request) {
+	session, access, ok := p.chatRequest(w, r)
+	if !ok {
+		return
+	}
+	if db.DB == nil {
+		writeJSONError(w, http.StatusServiceUnavailable, "database_unavailable", "security presets are temporarily unavailable")
+		return
+	}
+	presets := make([]securityPresetRecord, 0, maxSecurityPresetsPerCreator)
+	if err := db.DB.WithContext(r.Context()).
+		Table("security_presets").
+		Select("id, name, changes, created_at").
+		Where("chat_id = ? AND creator_user_id = ?", access.ChatID, session.User.ID).
+		Order("created_at ASC, id ASC").
+		Limit(maxSecurityPresetsPerCreator).
+		Scan(&presets).Error; err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "preset_read_failed", "could not load saved presets")
+		return
+	}
+	writeJSON(w, http.StatusOK, securityPresetListResponse{Presets: presets, Limit: maxSecurityPresetsPerCreator})
+}
+
+func (p *Panel) handleSecurityPresetCreate(w http.ResponseWriter, r *http.Request) {
+	session, access, ok := p.chatRequest(w, r)
+	if !ok || !requireWritable(w, access) {
+		return
+	}
+	if db.DB == nil {
+		writeJSONError(w, http.StatusServiceUnavailable, "database_unavailable", "security presets are temporarily unavailable")
+		return
+	}
+
+	var body securityPresetCreateRequest
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&body); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid_preset", "send a preset name and a changes object")
+		return
+	}
+	body.Name = strings.TrimSpace(body.Name)
+	if body.Name == "" || utf8.RuneCountInString(body.Name) > maxSecurityPresetNameRunes {
+		writeJSONError(w, http.StatusBadRequest, "invalid_preset_name", "preset name must be 1 to 32 characters")
+		return
+	}
+	if len(body.Changes) == 0 || len(body.Changes) > maxSecurityPresetChanges {
+		writeJSONError(w, http.StatusBadRequest, "invalid_preset_changes", "save between 1 and 20 security settings")
+		return
+	}
+	for key := range body.Changes {
+		if !securityPresetKeyAllowed(key) {
+			writeJSONError(w, http.StatusBadRequest, "invalid_preset_setting", "presets can contain only supported security settings")
+			return
+		}
+	}
+
+	input := chatsettings.WriteContext{Context: r.Context(), ChatID: access.ChatID, Title: access.Title, Bot: p.bot}
+	current := settingsIndex(panelSettings(r.Context(), access))
+	updates, fieldErrors := validateSettingsChanges(input, body.Changes, current)
+	if len(fieldErrors) > 0 {
+		writeJSON(w, http.StatusBadRequest, settingsPatchResponse{
+			Error: &apiError{Code: "invalid_preset_changes", Message: "one or more preset values are invalid"},
+			Errors: fieldErrors,
+		})
+		return
+	}
+	encoded, err := json.Marshal(updates)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid_preset_changes", "preset values could not be encoded")
+		return
+	}
+	if err := saveSecurityPreset(r.Context(), access.ChatID, session.User.ID, body.Name, encoded); err != nil {
+		if errors.Is(err, errSecurityPresetLimit) {
+			writeJSONError(w, http.StatusConflict, "preset_limit_reached", "you can save up to 3 security presets in this group")
+			return
+		}
+		if errors.Is(err, errSecurityPresetNameExists) {
+			writeJSONError(w, http.StatusConflict, "preset_name_exists", "you already have a preset with this name in this group")
+			return
+		}
+		writeJSONError(w, http.StatusInternalServerError, "preset_save_failed", "could not save this preset")
+		return
+	}
+	p.handleSecurityPresetsGet(w, r)
+}
+
+var (
+	errSecurityPresetLimit     = errors.New("security preset limit reached")
+	errSecurityPresetNameExists = errors.New("security preset name already exists")
+)
+
+func saveSecurityPreset(ctx context.Context, chatID, creatorID int64, name string, changes []byte) error {
+	if db.DB == nil {
+		return errors.New("database not initialized")
+	}
+	return db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// Lock the parent chat row so simultaneous creates cannot exceed the
+		// per-creator limit. The lock is short and shared by all creators in
+		// this chat, avoiding an advisory-lock key collision.
+		var lockedChatID int64
+		if err := tx.Raw("SELECT chat_id FROM chats WHERE chat_id = ? FOR UPDATE", chatID).Scan(&lockedChatID).Error; err != nil {
+			return fmt.Errorf("lock chat for preset create: %w", err)
+		}
+		if lockedChatID == 0 {
+			return errors.New("chat does not exist")
+		}
+		var count int64
+		if err := tx.Table("security_presets").Where("chat_id = ? AND creator_user_id = ?", chatID, creatorID).Count(&count).Error; err != nil {
+			return fmt.Errorf("count security presets: %w", err)
+		}
+		if count >= maxSecurityPresetsPerCreator {
+			return errSecurityPresetLimit
+		}
+		result := tx.Exec(`INSERT INTO security_presets (chat_id, creator_user_id, name, changes)
+			VALUES (?, ?, ?, ?::jsonb)
+			ON CONFLICT (chat_id, creator_user_id, name) DO NOTHING`, chatID, creatorID, name, string(changes))
+		if result.Error != nil {
+			return fmt.Errorf("insert security preset: %w", result.Error)
+		}
+		if result.RowsAffected == 0 {
+			return errSecurityPresetNameExists
+		}
+		return nil
+	})
+}
+
+func (p *Panel) handleSecurityPresetDelete(w http.ResponseWriter, r *http.Request) {
+	session, access, ok := p.chatRequest(w, r)
+	if !ok || !requireWritable(w, access) {
+		return
+	}
+	if db.DB == nil {
+		writeJSONError(w, http.StatusServiceUnavailable, "database_unavailable", "security presets are temporarily unavailable")
+		return
+	}
+	presetID, ok := parseSecurityPresetID(w, r)
+	if !ok {
+		return
+	}
+	result := db.DB.WithContext(r.Context()).Exec(
+		"DELETE FROM security_presets WHERE id = ? AND chat_id = ? AND creator_user_id = ?",
+		presetID, access.ChatID, session.User.ID,
+	)
+	if result.Error != nil {
+		writeJSONError(w, http.StatusInternalServerError, "preset_delete_failed", "could not delete this preset")
+		return
+	}
+	if result.RowsAffected == 0 {
+		writeJSONError(w, http.StatusNotFound, "preset_not_found", "this preset was not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
+}
+
+func (p *Panel) handleSecurityPresetApply(w http.ResponseWriter, r *http.Request) {
+	session, access, ok := p.chatRequest(w, r)
+	if !ok || !requireWritable(w, access) {
+		return
+	}
+	if db.DB == nil {
+		writeJSONError(w, http.StatusServiceUnavailable, "database_unavailable", "security presets are temporarily unavailable")
+		return
+	}
+	presetID, ok := parseSecurityPresetID(w, r)
+	if !ok {
+		return
+	}
+	var preset securityPresetRecord
+	if err := db.DB.WithContext(r.Context()).Raw(
+		"SELECT id, name, changes, created_at FROM security_presets WHERE id = ? AND chat_id = ? AND creator_user_id = ?",
+		presetID, access.ChatID, session.User.ID,
+	).Scan(&preset).Error; err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "preset_read_failed", "could not load this preset")
+		return
+	}
+	if preset.ID == 0 {
+		writeJSONError(w, http.StatusNotFound, "preset_not_found", "this preset was not found")
+		return
+	}
+	var changes map[string]json.RawMessage
+	if err := json.Unmarshal(preset.Changes, &changes); err != nil || len(changes) == 0 {
+		writeJSONError(w, http.StatusConflict, "preset_invalid", "this saved preset is invalid and cannot be applied")
+		return
+	}
+	for key := range changes {
+		if !securityPresetKeyAllowed(key) {
+			writeJSONError(w, http.StatusConflict, "preset_invalid", "this saved preset contains an unsupported setting")
+			return
+		}
+	}
+	input := chatsettings.WriteContext{Context: r.Context(), ChatID: access.ChatID, Title: access.Title, Bot: p.bot}
+	current := settingsIndex(panelSettings(r.Context(), access))
+	updates, fieldErrors := validateSettingsChanges(input, changes, current)
+	if len(fieldErrors) > 0 {
+		writeJSON(w, http.StatusConflict, settingsPatchResponse{
+			Error: &apiError{Code: "preset_no_longer_valid", Message: "this preset no longer passes current settings validation"},
+			Errors: fieldErrors,
+		})
+		return
+	}
+	if !p.requirePermission(w, r, access, session.User.ID, settingsPermission(updates)) {
+		return
+	}
+	saved, failed := applySettingsChanges(input, updates)
+	updated := panelSettings(r.Context(), access)
+	response := settingsPatchResponse{Saved: saved, Failed: failed, Modules: updated.Modules, ReadOnly: updated.ReadOnly, ReadOnlyReason: updated.ReadOnlyReason}
+	if len(failed) > 0 {
+		response.Error = &apiError{Code: "partial_failure", Message: "some preset settings were saved and some were not"}
+		writeJSON(w, http.StatusInternalServerError, response)
+		return
+	}
+	writeJSON(w, http.StatusOK, response)
+}
+
+func parseSecurityPresetID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("presetID"), 10, 64)
+	if err != nil || id <= 0 {
+		writeJSONError(w, http.StatusBadRequest, "invalid_preset_id", "preset ID must be a positive integer")
+		return 0, false
+	}
+	return id, true
+}
