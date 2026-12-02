@@ -386,6 +386,18 @@ func (p *Panel) handleSecurityPresetUndo(w http.ResponseWriter, r *http.Request)
 	if !ok || !requireWritable(w, access) {
 		return
 	}
+	if db.DB == nil {
+		writeJSONError(w, http.StatusServiceUnavailable, "database_unavailable", "security presets are temporarily unavailable")
+		return
+	}
+	presetID, ok := parseSecurityPresetID(w, r)
+	if !ok {
+		return
+	}
+	_, presetChanges, ok := p.loadOwnedSecurityPreset(w, r, access.ChatID, session.User.ID, presetID)
+	if !ok {
+		return
+	}
 	var body securityPresetUndoPayload
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
@@ -397,6 +409,10 @@ func (p *Panel) handleSecurityPresetUndo(w http.ResponseWriter, r *http.Request)
 	updates := make(map[string]any, len(body.Before))
 	skipped := make([]string, 0)
 	for key, previousRaw := range body.Before {
+		if _, belongsToPreset := presetChanges[key]; !belongsToPreset {
+			writeJSONError(w, http.StatusBadRequest, "invalid_undo", "undo contains a setting outside this preset")
+			return
+		}
 		field, exists := current[key]
 		expectedRaw, hasExpected := body.Expected[key]
 		if !exists || !hasExpected || !securityPresetKeyAllowed(key) {
