@@ -179,3 +179,27 @@ func TestLockTypesAllowlistIsSortedAndUnique(t *testing.T) {
 		t.Fatal("lock type allowlist is empty")
 	}
 }
+
+
+func TestLocksRequireAuthenticatedSession(t *testing.T) {
+	fixture := newPanelFixture(t)
+	chatID := uniquePanelChatID()
+	seedPanelChat(t, chatID, "Locks authentication", fixtureNow)
+	path := locksPath(chatID)
+
+	requireAPIError(t, panelRequest(t, fixture.handler, http.MethodGet, path, "", "", ""), http.StatusUnauthorized, CodeMissingInitData)
+	requireAPIError(t, panelRequest(t, fixture.handler, http.MethodPatch, path, "", `{"changes":{"url":true}}`, "application/json"), http.StatusUnauthorized, CodeMissingInitData)
+}
+
+func TestUpdateLocksRejectsOrdinaryMember(t *testing.T) {
+	fixture := newPanelFixture(t)
+	chatID := uniquePanelChatID()
+	seedPanelChat(t, chatID, "Locks member write", fixtureNow)
+
+	response := panelRequest(t, fixture.handler, http.MethodPatch, locksPath(chatID), readFixture(t, "initdata_main.txt"),
+		`{"changes":{"url":true}}`, "application/json")
+	requireAPIError(t, response, http.StatusForbidden, "not_admin")
+	if count := countChatRows(t, &models.LockSettings{}, chatID); count != 0 {
+		t.Fatalf("ordinary member wrote %d lock rows", count)
+	}
+}
