@@ -70,7 +70,7 @@ func TestUpdateLocksValidatesWholeRequestBeforeWriting(t *testing.T) {
 		"wrong type":              `{"changes":{"url":"true"}}`,
 		"null value":              `{"changes":{"url":null}}`,
 		"mixed valid and invalid": `{"changes":{"url":true,"unknown":false}}`,
-		"empty changes":            `{"changes":{}}`,
+		"empty changes":           `{"changes":{}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			fixture, chatID := newSettingsFixture(t)
