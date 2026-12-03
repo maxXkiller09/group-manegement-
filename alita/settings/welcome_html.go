@@ -7,10 +7,10 @@ import (
 )
 
 var (
-	welcomeTagPattern = regexp.MustCompile(`^</?([a-zA-Z][a-zA-Z0-9]*)(?:\s+([^<>]*))?\s*/?>$`)
-	welcomeAttrPattern = regexp.MustCompile(`^([a-zA-Z-]+)="([^"]*)"$`)
+	welcomeTagPattern    = regexp.MustCompile(`^</?([a-zA-Z][a-zA-Z0-9]*)(?:\s+([^<>]*))?\s*/?>$`)
+	welcomeAttrPattern   = regexp.MustCompile(`^([a-zA-Z-]+)="([^"]*)"$`)
 	welcomeEntityPattern = regexp.MustCompile(`&(amp|lt|gt|quot|#39|#[0-9]+|#x[0-9a-fA-F]+);`)
-	welcomeURLPattern = regexp.MustCompile(`^(https?://[^\s<>]+|tg://user\?id=[0-9]+)$`)
+	welcomeURLPattern    = regexp.MustCompile(`^(https?://[^\s<>]+|tg://user\?id=[0-9]+)$`)
 )
 
 // validateWelcomeHTML accepts only Telegram's basic formatting tags and a
