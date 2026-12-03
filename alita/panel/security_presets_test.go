@@ -118,7 +118,7 @@ func TestSecurityPresetCreateListApplyAndDeleteAPI(t *testing.T) {
 	presetID := response.Presets[0].ID
 	updatePath := fmt.Sprintf("%s/%d", path, presetID)
 	updated := panelRequest(t, fixture.handler, http.MethodPut, updatePath, raw,
-		`{"name":"Balanced v2","changes":{"captcha.mode":"math","antiflood.limit":10}}`, "application/json")
+		`{"name":"Balanced v2","changes":{"captcha.mode":"text","antiflood.limit":10}}`, "application/json")
 	if updated.Code != http.StatusOK {
 		t.Fatalf("update status = %d, body %s", updated.Code, updated.Body.String())
 	}
