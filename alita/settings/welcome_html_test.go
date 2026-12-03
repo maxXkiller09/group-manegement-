@@ -4,8 +4,8 @@ import "testing"
 
 func TestValidateWelcomeHTML(t *testing.T) {
 	tests := []struct {
-		name string
-		text string
+		name    string
+		text    string
 		wantErr bool
 	}{
 		{name: "plain text", text: "Welcome {mention}!"},
