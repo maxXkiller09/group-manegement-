@@ -707,7 +707,7 @@ function mountSecurityPresets(root, chatID, data, pendingChanges, active, pendin
 			undoButton.disabled = true;
 			undoButton.textContent = "Undoing…";
 			try {
-				const result = await api(`chats/${encodeURIComponent(chatID)}/security-presets/${encodeURIComponent(pendingUndo.presetID)}/undo`, {
+				const result = await api(`chats/${encodeURIComponent(chatID)}/custom-presets/${encodeURIComponent(pendingUndo.presetID)}/undo`, {
 					method: "POST",
 					body: pendingUndo.payload,
 				});
@@ -746,7 +746,7 @@ function mountSecurityPresets(root, chatID, data, pendingChanges, active, pendin
 	section.append(list);
 	root.append(section);
 
-	const basePath = `chats/${encodeURIComponent(chatID)}/security-presets`;
+	const basePath = `chats/${encodeURIComponent(chatID)}/custom-presets`;
 	const load = async () => {
 		list.replaceChildren(loading("Loading your presets…"));
 		try {
@@ -824,6 +824,32 @@ function mountSecurityPresets(root, chatID, data, pendingChanges, active, pendin
 				});
 				const previewBox = document.createElement("div");
 				previewBox.className = "ng-preset-preview";
+				const renameInput = document.createElement("input");
+				renameInput.type = "text";
+				renameInput.maxLength = 32;
+				renameInput.value = preset.name;
+				renameInput.setAttribute("aria-label", "New preset name");
+				renameInput.hidden = true;
+				const renameButton = presetButton("Rename", "secondary", async () => {
+					if (renameInput.hidden) { renameInput.hidden = false; renameButton.textContent = "Save name"; renameInput.focus(); return; }
+					renameButton.disabled = true;
+					try {
+						await api(`${basePath}/${encodeURIComponent(preset.id)}`, { method: "PUT", body: { name: renameInput.value.trim(), changes: preset.changes } });
+						if (!active) return;
+						toast("Preset updated.");
+						await load();
+					} catch (error) { if (active) toast(errorMessage(error, "Could not update this preset."), "error"); }
+					finally { renameButton.disabled = false; }
+				});
+				const duplicateButton = presetButton("Duplicate", "secondary", async () => {
+					duplicateButton.disabled = true;
+					try {
+						await api(`${basePath}/${encodeURIComponent(preset.id)}/duplicate`, { method: "POST", body: { name: (preset.name + " copy").slice(0, 32) } });
+						if (!active) return;
+						toast("Preset duplicated.");
+						await load();
+					} catch (error) { if (active) toast(errorMessage(error, "Could not duplicate this preset."), "error"); duplicateButton.disabled = false; }
+				});
 				const deleteButton = presetButton("Delete", "link-button", async () => {
 					if (deleteButton.dataset.confirm !== "yes") {
 						deleteButton.dataset.confirm = "yes";
@@ -845,10 +871,10 @@ function mountSecurityPresets(root, chatID, data, pendingChanges, active, pendin
 					}
 				});
 				if (!data.read_only) {
-					actions.append(previewButton, deleteButton);
+					actions.append(previewButton, renameButton, duplicateButton, deleteButton);
 					top.append(actions);
 				}
-				card.append(top, previewBox);
+				card.append(top, renameInput, previewBox);
 				list.append(card);
 			}
 			if (!data.read_only) {
