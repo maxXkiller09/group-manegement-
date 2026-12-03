@@ -125,6 +125,7 @@ func panelSettings(ctx context.Context, access chatAccess) settingsResponse {
 		}},
 		{Key: "greetings", Label: "Greetings", Fields: []settingsField{
 			declaredSettingsField(ctx, chatID, chatsettings.Welcome),
+			declaredSettingsField(ctx, chatID, chatsettings.WelcomeText),
 			declaredSettingsField(ctx, chatID, chatsettings.CleanWelcome),
 			declaredSettingsField(ctx, chatID, chatsettings.Goodbye),
 			declaredSettingsField(ctx, chatID, chatsettings.CleanGoodbye),
