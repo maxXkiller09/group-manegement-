@@ -155,6 +155,88 @@ func (p *Panel) handleSecurityPresetCreate(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusCreated, map[string]bool{"saved": true})
 }
 
+func (p *Panel) handleSecurityPresetUpdate(w http.ResponseWriter, r *http.Request) {
+	session, access, ok := p.chatRequest(w, r)
+	if !ok || !requireWritable(w, access) { return }
+	presetID, ok := parseSecurityPresetID(w, r)
+	if !ok { return }
+	var body securityPresetCreateRequest
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&body); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid_preset", "send a preset name and a changes object")
+		return
+	}
+	body.Name = strings.TrimSpace(body.Name)
+	if body.Name == "" || utf8.RuneCountInString(body.Name) > maxSecurityPresetNameRunes || len(body.Changes) == 0 || len(body.Changes) > maxSecurityPresetChanges {
+		writeJSONError(w, http.StatusBadRequest, "invalid_preset", "preset name must be 1 to 32 characters and include 1 to 40 settings")
+		return
+	}
+	for key := range body.Changes {
+		if !securityPresetKeyAllowed(key) {
+			writeJSONError(w, http.StatusBadRequest, "invalid_preset_setting", "presets can contain only supported security settings")
+			return
+		}
+	}
+	input := chatsettings.WriteContext{Context: r.Context(), ChatID: access.ChatID, Title: access.Title, Bot: p.bot}
+	current := settingsIndex(panelSettings(r.Context(), access))
+	updates, fieldErrors := validateSettingsChanges(input, body.Changes, current)
+	if len(fieldErrors) > 0 {
+		writeJSON(w, http.StatusBadRequest, settingsPatchResponse{Error: &apiError{Code: "invalid_preset_changes", Message: "one or more preset values are invalid"}, Errors: fieldErrors})
+		return
+	}
+	encoded, err := json.Marshal(updates)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid_preset_changes", "preset values could not be encoded")
+		return
+	}
+	result := db.DB.WithContext(r.Context()).Model(&models.SecurityPreset{}).
+		Where("id = ? AND chat_id = ? AND owner_user_id = ?", presetID, access.ChatID, session.User.ID).
+		Updates(map[string]any{"name": body.Name, "values_json": encoded, "updated_at": time.Now()})
+	if result.Error != nil {
+		writeJSONError(w, http.StatusConflict, "preset_update_conflict", "could not update this preset; check whether the name is already used")
+		return
+	}
+	if result.RowsAffected == 0 {
+		writeJSONError(w, http.StatusNotFound, "preset_not_found", "this preset was not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"updated": true})
+}
+
+func (p *Panel) handleSecurityPresetDuplicate(w http.ResponseWriter, r *http.Request) {
+	session, access, ok := p.chatRequest(w, r)
+	if !ok || !requireWritable(w, access) { return }
+	presetID, ok := parseSecurityPresetID(w, r)
+	if !ok { return }
+	var body struct { Name string `json:"name"` }
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&body); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid_preset", "send a new preset name")
+		return
+	}
+	body.Name = strings.TrimSpace(body.Name)
+	if body.Name == "" || utf8.RuneCountInString(body.Name) > maxSecurityPresetNameRunes {
+		writeJSONError(w, http.StatusBadRequest, "invalid_preset_name", "preset name must be 1 to 32 characters")
+		return
+	}
+	var source models.SecurityPreset
+	if err := db.DB.WithContext(r.Context()).Where("id = ? AND chat_id = ? AND owner_user_id = ?", presetID, access.ChatID, session.User.ID).First(&source).Error; err != nil {
+		writeJSONError(w, http.StatusNotFound, "preset_not_found", "this preset was not found")
+		return
+	}
+	if err := saveSecurityPreset(r.Context(), access.ChatID, session.User.ID, body.Name, source.Changes); err != nil {
+		if errors.Is(err, errSecurityPresetLimit) || errors.Is(err, errSecurityPresetNameExists) {
+			writeJSONError(w, http.StatusConflict, "preset_duplicate_conflict", "preset limit reached or name already exists")
+			return
+		}
+		writeJSONError(w, http.StatusInternalServerError, "preset_duplicate_failed", "could not duplicate this preset")
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]bool{"duplicated": true})
+}
+
 var errSecurityPresetLimit = errors.New("security preset limit reached")
 var errSecurityPresetNameExists = errors.New("security preset name already exists")
 
