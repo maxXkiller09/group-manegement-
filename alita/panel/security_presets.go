@@ -140,6 +140,9 @@ func (p *Panel) handleSecurityPresetCreate(w http.ResponseWriter, r *http.Reques
 		writeJSONError(w, http.StatusBadRequest, "invalid_preset_changes", "preset values could not be encoded")
 		return
 	}
+	if !p.requirePermission(w, r, access, session.User.ID, settingsPermission(updates)) {
+		return
+	}
 	if err := saveSecurityPreset(r.Context(), access.ChatID, session.User.ID, body.Name, encoded); err != nil {
 		if errors.Is(err, errSecurityPresetLimit) {
 			writeJSONError(w, http.StatusConflict, "preset_limit_reached", "you can save up to 3 security presets in this group")
@@ -196,6 +199,9 @@ func (p *Panel) handleSecurityPresetUpdate(w http.ResponseWriter, r *http.Reques
 	encoded, err := json.Marshal(updates)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, "invalid_preset_changes", "preset values could not be encoded")
+		return
+	}
+	if !p.requirePermission(w, r, access, session.User.ID, settingsPermission(updates)) {
 		return
 	}
 	result := db.DB.WithContext(r.Context()).Model(&models.SecurityPreset{}).
