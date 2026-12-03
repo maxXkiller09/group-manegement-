@@ -15,7 +15,7 @@ import (
 )
 
 func securityPresetsPath(chatID int64) string {
-	return fmt.Sprintf("/panel/api/v1/chats/%d/security-presets", chatID)
+	return fmt.Sprintf("/panel/api/v1/chats/%d/custom-presets", chatID)
 }
 
 func TestSecurityPresetKeyWhitelist(t *testing.T) {
@@ -116,6 +116,17 @@ func TestSecurityPresetCreateListApplyAndDeleteAPI(t *testing.T) {
 	}
 
 	presetID := response.Presets[0].ID
+	updatePath := fmt.Sprintf("%s/%d", path, presetID)
+	updated := panelRequest(t, fixture.handler, http.MethodPut, updatePath, raw,
+		`{"name":"Balanced v2","changes":{"captcha.mode":"math","antiflood.limit":10}}`, "application/json")
+	if updated.Code != http.StatusOK {
+		t.Fatalf("update status = %d, body %s", updated.Code, updated.Body.String())
+	}
+	duplicated := panelRequest(t, fixture.handler, http.MethodPost, updatePath+"/duplicate", raw,
+		`{"name":"Balanced copy"}`, "application/json")
+	if duplicated.Code != http.StatusCreated {
+		t.Fatalf("duplicate status = %d, body %s", duplicated.Code, duplicated.Body.String())
+	}
 	previewPath := fmt.Sprintf("%s/%d/preview", path, presetID)
 	previewed := panelRequest(t, fixture.handler, http.MethodPost, previewPath, raw, `{}`, "application/json")
 	if previewed.Code != http.StatusOK {
@@ -126,7 +137,7 @@ func TestSecurityPresetCreateListApplyAndDeleteAPI(t *testing.T) {
 		t.Fatalf("decode preview: %v", err)
 	}
 	if len(preview.Changes) != 2 {
-		t.Fatalf("preview values_json = %+v, want both proposed security values_json", preview.Changes)
+		t.Fatalf("preview changes = %+v, want both proposed security changes", preview.Changes)
 	}
 	var captcha models.CaptchaSettings
 	if count := countChatRows(t, &models.CaptchaSettings{}, chatID); count != 0 {
