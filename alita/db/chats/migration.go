@@ -29,7 +29,6 @@ func (chatIDMigration) TableName() string { return "chat_id_migrations" }
 
 type chatIDColumnRule struct {
 	column       string
-	checkTarget  bool
 	updateSource bool
 }
 
