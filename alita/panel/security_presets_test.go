@@ -56,28 +56,28 @@ func TestSecurityPresetLimitIsPrivatePerCreatorAndChat(t *testing.T) {
 	chatID := uniquePanelChatID()
 	seedPanelChat(t, chatID, "Private preset scope", fixtureNow)
 	t.Cleanup(func() { db.DB.Where("chat_id = ?", chatID).Delete(&models.SecurityPreset{}) })
-	changes := []byte(`{"captcha.mode":"text"}`)
+	values_json := []byte(`{"captcha.mode":"text"}`)
 
 	for i := 1; i <= maxSecurityPresetsPerCreator; i++ {
-		if err := saveSecurityPreset(context.Background(), chatID, 101, fmt.Sprintf("Preset %d", i), changes); err != nil {
+		if err := saveSecurityPreset(context.Background(), chatID, 101, fmt.Sprintf("Preset %d", i), values_json); err != nil {
 			t.Fatalf("save creator 101 preset %d: %v", i, err)
 		}
 	}
-	if err := saveSecurityPreset(context.Background(), chatID, 101, "Fourth", changes); err != errSecurityPresetLimit {
+	if err := saveSecurityPreset(context.Background(), chatID, 101, "Fourth", values_json); err != errSecurityPresetLimit {
 		t.Fatalf("fourth preset error = %v, want limit error", err)
 	}
-	if err := saveSecurityPreset(context.Background(), chatID, 202, "Private to 202", changes); err != nil {
+	if err := saveSecurityPreset(context.Background(), chatID, 202, "Private to 202", values_json); err != nil {
 		t.Fatalf("second creator should have an independent limit: %v", err)
 	}
-	if err := saveSecurityPreset(context.Background(), chatID-9_000_000_000_000, 101, "Different chat", changes); err == nil {
+	if err := saveSecurityPreset(context.Background(), chatID-9_000_000_000_000, 101, "Different chat", values_json); err == nil {
 		t.Fatal("saving against a chat without a chats row unexpectedly succeeded")
 	}
 
 	var firstCreator, secondCreator int64
-	if err := db.DB.Model(&models.SecurityPreset{}).Where("chat_id = ? AND creator_user_id = ?", chatID, 101).Count(&firstCreator).Error; err != nil {
+	if err := db.DB.Model(&models.SecurityPreset{}).Where("chat_id = ? AND owner_user_id = ?", chatID, 101).Count(&firstCreator).Error; err != nil {
 		t.Fatalf("count creator 101 presets: %v", err)
 	}
-	if err := db.DB.Model(&models.SecurityPreset{}).Where("chat_id = ? AND creator_user_id = ?", chatID, 202).Count(&secondCreator).Error; err != nil {
+	if err := db.DB.Model(&models.SecurityPreset{}).Where("chat_id = ? AND owner_user_id = ?", chatID, 202).Count(&secondCreator).Error; err != nil {
 		t.Fatalf("count creator 202 presets: %v", err)
 	}
 	if firstCreator != 3 || secondCreator != 1 {
@@ -98,7 +98,7 @@ func TestSecurityPresetCreateListApplyAndDeleteAPI(t *testing.T) {
 	}
 
 	created := panelRequest(t, fixture.handler, http.MethodPost, path, raw,
-		`{"name":"Balanced","changes":{"captcha.mode":"text","antiflood.limit":10}}`, "application/json")
+		`{"name":"Balanced","values_json":{"captcha.mode":"text","antiflood.limit":10}}`, "application/json")
 	if created.Code != http.StatusCreated {
 		t.Fatalf("create status = %d, body %s", created.Code, created.Body.String())
 	}
@@ -126,7 +126,7 @@ func TestSecurityPresetCreateListApplyAndDeleteAPI(t *testing.T) {
 		t.Fatalf("decode preview: %v", err)
 	}
 	if len(preview.Changes) != 2 {
-		t.Fatalf("preview changes = %+v, want both proposed security changes", preview.Changes)
+		t.Fatalf("preview values_json = %+v, want both proposed security values_json", preview.Changes)
 	}
 	var captcha models.CaptchaSettings
 	if count := countChatRows(t, &models.CaptchaSettings{}, chatID); count != 0 {
@@ -204,9 +204,9 @@ func TestSecurityPresetRejectsNonSecurityAndInvalidValues(t *testing.T) {
 	raw := readFixture(t, "initdata_main.txt")
 	path := securityPresetsPath(chatID)
 	for _, body := range []string{
-		`{"name":"Bad","changes":{"greetings.welcome_enabled":true}}`,
-		`{"name":"Bad","changes":{"captcha.mode":"not-a-mode"}}`,
-		`{"name":"Bad","changes":{"captcha.timeout":1000}}`,
+		`{"name":"Bad","values_json":{"greetings.welcome_enabled":true}}`,
+		`{"name":"Bad","values_json":{"captcha.mode":"not-a-mode"}}`,
+		`{"name":"Bad","values_json":{"captcha.timeout":1000}}`,
 	} {
 		recorder := panelRequest(t, fixture.handler, http.MethodPost, path, raw, body, "application/json")
 		if recorder.Code != http.StatusBadRequest {
