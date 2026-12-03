@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	_ "time/tzdata"
 
@@ -620,4 +621,54 @@ func containsString(values []string, want string) bool {
 		}
 	}
 	return false
+}
+
+func TestSettingsPatchWelcomeTextPreservesExistingMediaMetadata(t *testing.T) {
+	fixture, chatID := newSettingsFixture(t)
+	t.Cleanup(func() { db.DB.Where("chat_id = ?", chatID).Delete(&models.GreetingSettings{}) })
+	const existingFileID = "existing-welcome-photo"
+	const existingMediaType = 2
+	if err := greetings.SetWelcomeText(chatID, "Old welcome", existingFileID, nil, existingMediaType); err != nil {
+		t.Fatalf("seed existing welcome: %v", err)
+	}
+
+	raw := readFixture(t, "initdata_main.txt")
+	updated := panelRequest(t, fixture.handler, http.MethodPatch, settingsPath(chatID), raw,
+		`{"changes":{"greetings.welcome_text":"Namaste {first}, welcome to our group!"}}`, "application/json")
+	if updated.Code != http.StatusOK {
+		t.Fatalf("PATCH status = %d, body %s", updated.Code, updated.Body.String())
+	}
+
+	var saved models.GreetingSettings
+	if err := db.DB.Where("chat_id = ?", chatID).First(&saved).Error; err != nil {
+		t.Fatalf("read updated greeting settings: %v", err)
+	}
+	if saved.WelcomeSettings == nil {
+		t.Fatal("welcome settings are nil after update")
+	}
+	if saved.WelcomeSettings.WelcomeText != "Namaste {first}, welcome to our group!" {
+		t.Fatalf("welcome text = %q, want updated text", saved.WelcomeSettings.WelcomeText)
+	}
+	if saved.WelcomeSettings.FileID != existingFileID || saved.WelcomeSettings.WelcomeType != existingMediaType {
+		t.Fatalf("welcome media metadata = file %q/type %d, want file %q/type %d preserved",
+			saved.WelcomeSettings.FileID, saved.WelcomeSettings.WelcomeType, existingFileID, existingMediaType)
+	}
+}
+
+func TestSettingsPatchWelcomeTextRejectsEmptyAndOverlongValues(t *testing.T) {
+	fixture, chatID := newSettingsFixture(t)
+	raw := readFixture(t, "initdata_main.txt")
+	for _, value := range []string{"", strings.Repeat("x", 1025)} {
+		body, err := json.Marshal(map[string]any{"changes": map[string]string{"greetings.welcome_text": value}})
+		if err != nil {
+			t.Fatalf("encode invalid welcome text: %v", err)
+		}
+		recorder := panelRequest(t, fixture.handler, http.MethodPatch, settingsPath(chatID), raw, string(body), "application/json")
+		if recorder.Code != http.StatusBadRequest {
+			t.Fatalf("welcome text length %d status = %d, want 400 (body %s)", len(value), recorder.Code, recorder.Body.String())
+		}
+	}
+	if count := countChatRows(t, &models.GreetingSettings{}, chatID); count != 0 {
+		t.Fatalf("invalid welcome edits created %d greeting rows, want none", count)
+	}
 }
