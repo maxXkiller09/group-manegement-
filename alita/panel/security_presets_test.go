@@ -195,16 +195,22 @@ func TestSecurityPresetCreateListApplyAndDeleteAPI(t *testing.T) {
 		t.Fatalf("flood limit after guarded undo = %d, want external value 20 preserved", flood.Limit)
 	}
 
-	deleted := panelRequest(t, fixture.handler, http.MethodDelete, fmt.Sprintf("%s/%d", path, presetID), raw, "{}", "application/json")
-	if deleted.Code != http.StatusOK {
-		t.Fatalf("delete status = %d, body %s", deleted.Code, deleted.Body.String())
+	listed = panelRequest(t, fixture.handler, http.MethodGet, path, raw, "", "")
+	if err := json.Unmarshal(listed.Body.Bytes(), &response); err != nil {
+		t.Fatalf("decode list before deleting presets: %v", err)
+	}
+	for _, savedPreset := range response.Presets {
+		deleted := panelRequest(t, fixture.handler, http.MethodDelete, fmt.Sprintf("%s/%d", path, savedPreset.ID), raw, "{}", "application/json")
+		if deleted.Code != http.StatusOK {
+			t.Fatalf("delete preset %d status = %d, body %s", savedPreset.ID, deleted.Code, deleted.Body.String())
+		}
 	}
 	listed = panelRequest(t, fixture.handler, http.MethodGet, path, raw, "", "")
 	if err := json.Unmarshal(listed.Body.Bytes(), &response); err != nil {
 		t.Fatalf("decode list after delete: %v", err)
 	}
 	if len(response.Presets) != 0 {
-		t.Fatalf("presets after delete = %+v, want empty", response.Presets)
+		t.Fatalf("presets after deleting all owner presets = %+v, want empty", response.Presets)
 	}
 }
 
