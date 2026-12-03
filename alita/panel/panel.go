@@ -125,6 +125,12 @@ func (p *Panel) routes() {
 	p.mux.HandleFunc("GET /panel/api/v1/chats/{id}", p.handleChat)
 	p.mux.HandleFunc("GET /panel/api/v1/chats/{id}/settings", p.handleSettings)
 	p.mux.HandleFunc("PATCH /panel/api/v1/chats/{id}/settings", p.handleUpdateSettings)
+	p.mux.HandleFunc("GET /panel/api/v1/chats/{id}/security-presets", p.handleSecurityPresetsGet)
+	p.mux.HandleFunc("POST /panel/api/v1/chats/{id}/security-presets", p.handleSecurityPresetCreate)
+	p.mux.HandleFunc("DELETE /panel/api/v1/chats/{id}/security-presets/{presetID}", p.handleSecurityPresetDelete)
+	p.mux.HandleFunc("POST /panel/api/v1/chats/{id}/security-presets/{presetID}/apply", p.handleSecurityPresetApply)
+	p.mux.HandleFunc("POST /panel/api/v1/chats/{id}/security-presets/{presetID}/preview", p.handleSecurityPresetPreview)
+	p.mux.HandleFunc("POST /panel/api/v1/chats/{id}/security-presets/{presetID}/undo", p.handleSecurityPresetUndo)
 
 	for _, kind := range listKinds {
 		base := "/panel/api/v1/chats/{id}/" + string(kind)
