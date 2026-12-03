@@ -208,6 +208,34 @@ func TestSecurityPresetCreateListApplyAndDeleteAPI(t *testing.T) {
 	}
 }
 
+func TestSecurityPresetAuthenticationAndLimitedAdminRights(t *testing.T) {
+	fixture, chatID := newSettingsFixture(t)
+	path := securityPresetsPath(chatID)
+	unauthenticated := panelRequest(t, fixture.handler, http.MethodGet, path, "", "", "")
+	if unauthenticated.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated list status = %d, want 401", unauthenticated.Code)
+	}
+
+	memberFixture := newPanelFixture(t)
+	memberChatID := uniquePanelChatID()
+	seedPanelChat(t, memberChatID, "Preset member access", fixtureNow)
+	memberWrite := panelRequest(t, memberFixture.handler, http.MethodPost, securityPresetsPath(memberChatID),
+		readFixture(t, "initdata_main.txt"),
+		`{"name":"Member","changes":{"captcha.mode":"text"}}`, "application/json")
+	if memberWrite.Code != http.StatusForbidden {
+		t.Fatalf("ordinary member create status = %d, want 403 (body %s)", memberWrite.Code, memberWrite.Body.String())
+	}
+
+	limitedFixture, limitedChatID := newSettingsFixture(t)
+	limitedFixture.client.rights[settingsFixtureUserID] = panelFakeRights{canChangeInfo: true}
+	limitedWrite := panelRequest(t, limitedFixture.handler, http.MethodPost, securityPresetsPath(limitedChatID),
+		readFixture(t, "initdata_main.txt"),
+		`{"name":"Restricted","changes":{"antispam.probation_enabled":true}}`, "application/json")
+	if limitedWrite.Code != http.StatusBadRequest {
+		t.Fatalf("limited admin restricted-setting create status = %d, want 400 (body %s)", limitedWrite.Code, limitedWrite.Body.String())
+	}
+}
+
 func TestSecurityPresetRejectsNonSecurityAndInvalidValues(t *testing.T) {
 	ensureSecurityPresetTestTable(t)
 	fixture, chatID := newSettingsFixture(t)
