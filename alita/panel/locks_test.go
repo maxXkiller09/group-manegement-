@@ -180,7 +180,6 @@ func TestLockTypesAllowlistIsSortedAndUnique(t *testing.T) {
 	}
 }
 
-
 func TestLocksRequireAuthenticatedSession(t *testing.T) {
 	fixture := newPanelFixture(t)
 	chatID := uniquePanelChatID()
