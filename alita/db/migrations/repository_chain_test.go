@@ -224,7 +224,7 @@ func assertSecurityPresetsConstraints(t *testing.T, database *gorm.DB) {
 	if err := tx.Exec(`INSERT INTO chats (chat_id, chat_name) VALUES (?, 'security preset constraint check')`, chatID).Error; err != nil {
 		t.Fatalf("insert chat for security preset constraint check: %v", err)
 	}
-	insert := `INSERT INTO security_presets (chat_id, creator_user_id, name, changes) VALUES (?, ?, ?, ?::jsonb)`
+	insert := `INSERT INTO custom_presets (chat_id, owner_user_id, name, values_json) VALUES (?, ?, ?, ?::jsonb)`
 	if err := tx.Exec(insert, chatID, 101, "Balanced", `{"captcha.mode":"text"}`).Error; err != nil {
 		t.Fatalf("insert first security preset: %v", err)
 	}
@@ -244,7 +244,7 @@ func assertSecurityPresetsConstraints(t *testing.T, database *gorm.DB) {
 		t.Fatalf("savepoint before JSON constraint check: %v", err)
 	}
 	if err := tx.Exec(insert, chatID, 303, "Invalid", `[]`).Error; err == nil {
-		t.Fatal("non-object preset changes unexpectedly passed the JSONB constraint")
+		t.Fatal("non-object preset values_json unexpectedly passed the JSONB constraint")
 	}
 	if err := tx.RollbackTo("security_preset_json").Error; err != nil {
 		t.Fatalf("rollback JSON constraint check: %v", err)
@@ -253,7 +253,7 @@ func assertSecurityPresetsConstraints(t *testing.T, database *gorm.DB) {
 		t.Fatalf("delete preset owner chat: %v", err)
 	}
 	var remaining int64
-	if err := tx.Raw(`SELECT COUNT(*) FROM security_presets WHERE chat_id = ?`, chatID).Scan(&remaining).Error; err != nil {
+	if err := tx.Raw(`SELECT COUNT(*) FROM custom_presets WHERE chat_id = ?`, chatID).Scan(&remaining).Error; err != nil {
 		t.Fatalf("count presets after chat deletion: %v", err)
 	}
 	if remaining != 0 {
