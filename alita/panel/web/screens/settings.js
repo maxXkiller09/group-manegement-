@@ -11,6 +11,7 @@ const readOnlyMessages = {
 const fieldInfo = {
 	"language.code": { label: "Language", hint: "The language of my replies in this chat" },
 	"greetings.welcome_enabled": { label: "Welcome new members" },
+	"greetings.welcome_text": { label: "Welcome message", hint: "Text sent to new members. Supports up to 1,024 characters." },
 	"greetings.clean_welcome": { label: "Delete the previous welcome", hint: "Keep only the latest welcome message" },
 	"greetings.goodbye_enabled": { label: "Say goodbye to leaving members" },
 	"greetings.clean_goodbye": { label: "Delete the previous goodbye" },
@@ -204,6 +205,16 @@ function buildControl(moduleKey, field, disabled) {
 		input.disabled = disabled;
 		return input;
 	}
+	if (moduleKey === "greetings" && field.key === "welcome_text" && field.writable) {
+		const textarea = document.createElement("textarea");
+		textarea.className = "setting-textarea";
+		textarea.rows = 4;
+		textarea.maxLength = 1024;
+		textarea.value = String(field.value ?? "");
+		textarea.disabled = disabled;
+		textarea.setAttribute("aria-label", "Welcome message");
+		return textarea;
+	}
 	if (field.writable) {
 		const input = document.createElement("input");
 		input.type = "text";
@@ -273,6 +284,9 @@ function fieldLockReason(moduleKey, fieldKey, rights, botAdmin) {
 	if (moduleKey === "greetings" && fieldKey.startsWith("clean_") &&
 		(!rights.can_change_info || (fieldKey === "clean_service" && !botAdmin))) {
 		return "Clean settings ke liye Change group info permission aur zaroori bot admin access chahiye.";
+	}
+	if (moduleKey === "greetings" && fieldKey === "welcome_text" && !rights.can_change_info) {
+		return "Welcome message badalne ke liye Change group info permission chahiye.";
 	}
 	return "";
 }
@@ -448,12 +462,12 @@ function drawSettings(root, chatID, data, chat = {}) {
 			const writable = field.writable && !readOnly && !lockReason;
 			const row = document.createElement("div");
 			row.className = "setting-row ng-setting-row";
-			if (field.type === "list" || (!field.writable && field.type === "string")) {
+			if (field.type === "list" || (!field.writable && field.type === "string") || (module.key === "greetings" && field.key === "welcome_text")) {
 				row.classList.add("stacked");
 			}
 
 			const control = buildControl(module.key, field, !writable);
-			const isInput = control.tagName === "INPUT" || control.tagName === "SELECT";
+			const isInput = control.tagName === "INPUT" || control.tagName === "SELECT" || control.tagName === "TEXTAREA";
 			const label = textElement(isInput ? "label" : "span", info.label, "setting-name");
 			if (isInput) {
 				control.id = `setting-${key}`;
@@ -474,6 +488,25 @@ function drawSettings(root, chatID, data, chat = {}) {
 			const value = document.createElement("div");
 			value.className = "setting-value";
 			value.append(control);
+			if (module.key === "greetings" && field.key === "welcome_text" && control.tagName === "TEXTAREA") {
+				const tokens = document.createElement("div");
+				tokens.className = "welcome-token-buttons";
+				for (const [labelText, token] of [["Mention", "{mention}"], ["First name", "{first}"], ["Group name", "{chatname}"]]) {
+					const button = document.createElement("button");
+					button.type = "button";
+					button.textContent = labelText;
+					button.disabled = !writable;
+					button.addEventListener("click", () => {
+						const start = control.selectionStart ?? control.value.length;
+						const end = control.selectionEnd ?? start;
+						control.setRangeText(token, start, end, "end");
+						control.dispatchEvent(new Event("input", { bubbles: true }));
+						control.focus();
+					});
+					tokens.append(button);
+				}
+				value.append(tokens);
+			}
 			if (info.unit && field.type === "int") {
 				value.append(textElement("span", info.unit, "muted"));
 			}
