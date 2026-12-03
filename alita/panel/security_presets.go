@@ -164,6 +164,10 @@ func (p *Panel) handleSecurityPresetUpdate(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
+	if db.DB == nil {
+		writeJSONError(w, http.StatusServiceUnavailable, "database_unavailable", "security presets are temporarily unavailable")
+		return
+	}
 	var body securityPresetCreateRequest
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
@@ -215,6 +219,10 @@ func (p *Panel) handleSecurityPresetDuplicate(w http.ResponseWriter, r *http.Req
 	}
 	presetID, ok := parseSecurityPresetID(w, r)
 	if !ok {
+		return
+	}
+	if db.DB == nil {
+		writeJSONError(w, http.StatusServiceUnavailable, "database_unavailable", "security presets are temporarily unavailable")
 		return
 	}
 	var body struct {
