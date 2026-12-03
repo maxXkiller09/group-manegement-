@@ -15,7 +15,7 @@ type WelcomeSettings struct {
 type GoodbyeSettings struct {
 	CleanGoodbye  bool        `gorm:"column:clean_old;default:false" json:"clean_old" default:"false"`
 	LastMsgId     int64       `gorm:"column:last_msg_id" json:"last_msg_id,omitempty"`
-	ShouldGoodbye bool        `gorm:"column:enabled;default:true" json:"enabled" default:"true"`
+	ShouldGoodbye bool        `gorm:"column:enabled;default:false" json:"enabled" default:"false"`
 	GoodbyeText   string      `gorm:"column:text" json:"text,omitempty"`
 	FileID        string      `gorm:"column:file_id" json:"file_id,omitempty"`
 	GoodbyeType   int         `gorm:"column:type;default:1" json:"type,omitempty"`

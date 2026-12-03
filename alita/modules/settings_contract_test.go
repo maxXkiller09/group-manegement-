@@ -138,7 +138,7 @@ func TestDeclaredSettingsAcrossSurfaces(t *testing.T) {
 		},
 		{
 			key: "greetings.goodbye_enabled", command: "/goodbye", button: "gb",
-			defaultValue: true, defaultLabel: "on",
+			defaultValue: false, defaultLabel: "off",
 			statusToken: "I am currently goodbying users: <code>",
 			refusalKey:  "greetings_goodbye_invalid",
 			setOn:       "greetings_goodbye_enable", setOff: "greetings_goodbye_disable",

@@ -43,8 +43,32 @@ func TestGetGreetingSettings_Defaults(t *testing.T) {
 	if settings.WelcomeSettings.WelcomeText != db.DefaultWelcome {
 		t.Fatalf("expected default WelcomeText=%q, got %q", db.DefaultWelcome, settings.WelcomeSettings.WelcomeText)
 	}
-	if !settings.GoodbyeSettings.ShouldGoodbye {
-		t.Fatalf("expected default ShouldGoodbye=true (DB column default), got false")
+	if settings.GoodbyeSettings.ShouldGoodbye {
+		t.Fatalf("expected default ShouldGoodbye=false for a new group, got true")
+	}
+}
+
+func TestNewGreetingRowDefaultsGoodbyeOff(t *testing.T) {
+	skipIfNoDb(t)
+
+	chatID := time.Now().UnixNano()
+	if err := chats.EnsureChatInDb(chatID, "test_goodbye_default"); err != nil {
+		t.Fatalf("EnsureChatInDb() error = %v", err)
+	}
+	t.Cleanup(func() {
+		db.DB.Where("chat_id = ?", chatID).Delete(&models.GreetingSettings{})
+		db.DB.Where("chat_id = ?", chatID).Delete(&models.Chat{})
+	})
+
+	if err := SetWelcomeToggle(chatID, true); err != nil {
+		t.Fatalf("SetWelcomeToggle() error = %v", err)
+	}
+	settings := GetGreetingSettings(chatID)
+	if settings.GoodbyeSettings == nil {
+		t.Fatal("GoodbyeSettings is nil")
+	}
+	if settings.GoodbyeSettings.ShouldGoodbye {
+		t.Fatal("new greeting row defaulted goodbye to ON, want OFF")
 	}
 }
 

@@ -10,7 +10,7 @@ import (
 var Welcome = greetingSwitch("greetings.welcome_enabled", true, Admin,
 	func(row *models.GreetingSettings) bool { return row.WelcomeSettings.ShouldWelcome }, greetings.SetWelcomeToggle)
 
-var Goodbye = greetingSwitch("greetings.goodbye_enabled", true, Admin,
+var Goodbye = greetingSwitch("greetings.goodbye_enabled", false, Admin,
 	func(row *models.GreetingSettings) bool { return row.GoodbyeSettings.ShouldGoodbye }, greetings.SetGoodbyeToggle)
 
 var CleanWelcome = greetingSwitch("greetings.clean_welcome", false, ChangeInfo,
