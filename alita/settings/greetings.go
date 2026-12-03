@@ -27,7 +27,7 @@ var WelcomeText = &Declaration{
 		if !ok || utf8.RuneCountInString(text) == 0 || utf8.RuneCountInString(text) > 1024 {
 			return fmt.Errorf("welcome text must contain 1 to 1024 characters")
 		}
-		return nil
+		return validateWelcomeHTML(text)
 	},
 	write: func(input WriteContext, value any) error {
 		row := greetings.GetGreetingSettings(input.ChatID)
