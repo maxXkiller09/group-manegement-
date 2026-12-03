@@ -32,26 +32,9 @@ function draw(root, data) {
 	root.append(summary);
 
 	root.append(section("Tracked invite links", Array.isArray(data.links) ? data.links : [], "No tracked invite joins yet. Create links with /referral create in the group.", (item, row) => {
-		const inviteURL = String(row.invite_link ?? "");
-		let safeInviteURL = "";
-		try {
-			const parsed = new URL(inviteURL);
-			if (parsed.protocol === "https:" && parsed.hostname === "t.me") {
-				safeInviteURL = parsed.href;
-			}
-		} catch {
-			// A malformed stored value is shown as text, never made clickable.
-		}
-		if (safeInviteURL) {
-			const anchor = document.createElement("a");
-			anchor.href = safeInviteURL;
-			anchor.target = "_blank";
-			anchor.rel = "noopener noreferrer";
-			anchor.textContent = "Open invite link";
-			item.append(anchor);
-		} else {
-			item.append(textElement("span", "Invalid invite link"));
-		}
+		// Keep tracked invite URLs out of the Mini App: group/channel and
+		// external navigation is limited to the explicit Add NexGuard action.
+		item.append(textElement("span", row.invite_link ? "Tracked invite link" : "Invite link unavailable", "event-parties"));
 		item.append(textElement("span", `Inviter ${row.inviter_id} · ${row.joined} unique joins`, "event-parties"));
 	}));
 

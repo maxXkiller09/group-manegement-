@@ -770,6 +770,19 @@ func TestStaticAssetsUseCorrectContentTypes(t *testing.T) {
 	}
 }
 
+func TestReferralInviteURLsAreNotClickableInMiniApp(t *testing.T) {
+	source, err := webFiles.ReadFile("web/screens/referrals.js")
+	if err != nil {
+		t.Fatalf("read referrals screen: %v", err)
+	}
+	if strings.Contains(string(source), "href") || strings.Contains(string(source), "target = \"_blank\"") {
+		t.Fatal("referrals screen exposes a clickable external invite URL")
+	}
+	if !strings.Contains(string(source), "Tracked invite link") {
+		t.Fatal("referrals screen no longer identifies tracked invite links")
+	}
+}
+
 func TestMutatingRequestsRequireJSONContentType(t *testing.T) {
 	fixture := newPanelFixture(t)
 
