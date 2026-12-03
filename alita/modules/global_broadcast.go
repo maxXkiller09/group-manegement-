@@ -79,9 +79,21 @@ func activeBroadcastTargets() []int64 {
 	return targets
 }
 
+func validGlobalLogSetupCommand(args []string) bool {
+	return len(args) == 2 && strings.EqualFold(args[1], "setup")
+}
+
+func (moduleStruct) globalLogCommand(c *helpers.CommandContext) error {
+	if !validGlobalLogSetupCommand(c.Ctx.Args()) {
+		_, _ = c.Msg.Reply(c.Bot, "Usage: /loggc setup", nil)
+		return ext.EndGroups
+	}
+	return logChannelsModule.setGlobalLogChat(c)
+}
+
 func (moduleStruct) setGlobalLogChat(c *helpers.CommandContext) error {
 	if c.Chat == nil || (c.Chat.Type != "group" && c.Chat.Type != "supergroup") {
-		_, _ = c.Msg.Reply(c.Bot, "Run /setloggc inside the group you want to use as the global log group.", nil)
+		_, _ = c.Msg.Reply(c.Bot, "Run /loggc setup inside the group you want to use as the global log group. /setloggc is also supported.", nil)
 		return ext.EndGroups
 	}
 	if err := saveGlobalLogChat(c.Chat.Id); err != nil {
@@ -124,11 +136,34 @@ func (moduleStruct) broadcastPreviewCommand(c *helpers.CommandContext) error {
 	}
 	broadcastState.Unlock()
 
-	preview := fmt.Sprintf("BROADCAST PREVIEW\n\nTargets: %d active groups\nExpires in: 2 minutes\n\n%s\n\nSend /broadcast_confirm to start. No message has been sent yet.", targetCount, messageText)
+	preview := fmt.Sprintf("BROADCAST PREVIEW\n\nTargets: %d active groups\nExpires in: 2 minutes\n\n%s\n\nSend /broadcast_confirm to start, or /broadcast_cancel to cancel. No message has been sent yet.", targetCount, messageText)
 	_, err := c.Msg.Reply(c.Bot, preview, nil)
 	if err != nil {
 		log.Errorf("[GlobalBroadcast] preview reply failed: %v", err)
 	}
+	return ext.EndGroups
+}
+
+func cancelBroadcastPreview(ownerID int64) bool {
+	broadcastState.Lock()
+	defer broadcastState.Unlock()
+	if _, ok := broadcastState.previews[ownerID]; !ok {
+		return false
+	}
+	delete(broadcastState.previews, ownerID)
+	return true
+}
+
+func (moduleStruct) cancelBroadcast(c *helpers.CommandContext) error {
+	if c.User == nil {
+		_, _ = c.Msg.Reply(c.Bot, "Owner identity could not be verified. Please retry.", nil)
+		return ext.EndGroups
+	}
+	if !cancelBroadcastPreview(c.User.Id) {
+		_, _ = c.Msg.Reply(c.Bot, "There is no pending broadcast preview to cancel.", nil)
+		return ext.EndGroups
+	}
+	_, _ = c.Msg.Reply(c.Bot, "Pending broadcast preview cancelled. No messages were sent.", nil)
 	return ext.EndGroups
 }
 
@@ -220,6 +255,10 @@ func broadcastIsRunning() bool {
 func LoadGlobalBroadcast(dispatcher *ext.Dispatcher) {
 	ownerOnly := []helpers.CheckFunc{helpers.RequireBotOwner()}
 	helpers.WrapCommand(dispatcher, helpers.CommandDescriptor{
+		Name:           "loggc",
+		RequiredChecks: []helpers.CheckFunc{helpers.RequireBotOwner(), helpers.RequireGroup()},
+	}, logChannelsModule.globalLogCommand)
+	helpers.WrapCommand(dispatcher, helpers.CommandDescriptor{
 		Name:           "setloggc",
 		RequiredChecks: []helpers.CheckFunc{helpers.RequireBotOwner(), helpers.RequireGroup()},
 	}, logChannelsModule.setGlobalLogChat)
@@ -231,6 +270,10 @@ func LoadGlobalBroadcast(dispatcher *ext.Dispatcher) {
 		Name:           "broadcast_confirm",
 		RequiredChecks: ownerOnly,
 	}, logChannelsModule.confirmBroadcast)
+	helpers.WrapCommand(dispatcher, helpers.CommandDescriptor{
+		Name:           "broadcast_cancel",
+		RequiredChecks: ownerOnly,
+	}, logChannelsModule.cancelBroadcast)
 	helpers.WrapCommand(dispatcher, helpers.CommandDescriptor{
 		Name:           "broadcastlist",
 		RequiredChecks: ownerOnly,
