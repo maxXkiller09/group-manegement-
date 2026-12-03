@@ -27,126 +27,33 @@ type chatIDMigration struct {
 
 func (chatIDMigration) TableName() string { return "chat_id_migrations" }
 
+type chatIDColumnRule struct {
+	column       string
+	checkTarget  bool
+	updateSource bool
+}
+
+// These columns are chat references, not independent chat records. The
+// conflict rule deliberately remains fail-closed for owning chat_id rows only.
+var chatIDReferenceRules = []chatIDColumnRule{
+	{column: "log_chat_id", updateSource: true},
+	{column: "log_channel_id", updateSource: true},
+	{column: "admin_chat_id", updateSource: true},
+	{column: "user_chat_id", updateSource: true},
+}
+
 // MigrateChatID moves every chat-scoped row from a Telegram basic-group ID to
-// its supergroup ID. It copies the chats row, then reassigns child references;
-// the old chats row is retained and marked inactive. A pre-existing target row
-// in any chat_id-scoped table is treated as an ambiguity and aborts the whole
-// transaction rather than overwriting or dropping either side.
+// its supergroup ID. The old chats row is retained and marked inactive.
 func MigrateChatID(oldID, newID int64, newTitle string) error {
 	if db.DB == nil {
 		return errors.New("database not initialized")
 	}
-	if oldID >= 0 || newID >= 0 || oldID == newID {
-		return fmt.Errorf("invalid Telegram chat migration %d -> %d", oldID, newID)
+	if err := validateChatIDMigration(oldID, newID); err != nil {
+		return err
 	}
 
 	err := db.DB.Transaction(func(tx *gorm.DB) error {
-		// Serialize duplicate Telegram migration updates on the retained source row.
-		var oldChat models.Chat
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("chat_id = ?", oldID).First(&oldChat).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return ErrChatMigrationSourceNotFound
-			}
-			return err
-		}
-
-		var prior chatIDMigration
-		err := tx.Where("old_chat_id = ?", oldID).First(&prior).Error
-		if err == nil {
-			if prior.NewChatID != newID {
-				return ErrChatMigrationConflict
-			}
-			if newTitle != "" {
-				return tx.Model(&models.Chat{}).Where("chat_id = ?", newID).
-					Updates(map[string]any{"chat_name": newTitle, "is_inactive": false, "updated_at": time.Now()}).Error
-			}
-			return nil
-		}
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return err
-		}
-		var mapped chatIDMigration
-		err = tx.Where("new_chat_id = ?", newID).First(&mapped).Error
-		if err == nil {
-			return ErrChatMigrationConflict
-		}
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return err
-		}
-
-		var targetChat models.Chat
-		if err := tx.Where("chat_id = ?", newID).First(&targetChat).Error; err == nil {
-			return fmt.Errorf("%w: chats", ErrChatMigrationTargetExists)
-		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return err
-		}
-
-		tables, err := tx.Migrator().GetTables()
-		if err != nil {
-			return fmt.Errorf("list database tables for chat migration: %w", err)
-		}
-		chatTables := make([]string, 0, len(tables))
-		for _, table := range tables {
-			if table == "chats" || table == "channels" || table == "chat_id_migrations" ||
-				!tx.Migrator().HasColumn(table, "chat_id") {
-				continue
-			}
-			var count int64
-			if err := tx.Table(table).Where("chat_id = ?", newID).Count(&count).Error; err != nil {
-				return fmt.Errorf("check target ID in %s: %w", table, err)
-			}
-			if count != 0 {
-				return fmt.Errorf("%w: %s", ErrChatMigrationTargetExists, table)
-			}
-			chatTables = append(chatTables, table)
-		}
-
-		title := oldChat.ChatName
-		if newTitle != "" {
-			title = newTitle
-		}
-		now := time.Now()
-		newChat := models.Chat{
-			ChatId:       newID,
-			ChatName:     title,
-			Language:     oldChat.Language,
-			Users:        append(models.Int64Array(nil), oldChat.Users...),
-			IsInactive:   false,
-			LastActivity: now,
-			CreatedAt:    oldChat.CreatedAt,
-			UpdatedAt:    now,
-		}
-		if err := tx.Create(&newChat).Error; err != nil {
-			return fmt.Errorf("create migrated chat row: %w", err)
-		}
-
-		for _, table := range chatTables {
-			if err := tx.Table(table).Where("chat_id = ?", oldID).Update("chat_id", newID).Error; err != nil {
-				return fmt.Errorf("move chat_id references in %s: %w", table, err)
-			}
-		}
-
-		// These columns store chat IDs as destinations/references rather than
-		// the owning chat key. channels.channel_id is intentionally excluded:
-		// the schema history establishes it as the channel's own Telegram ID.
-		for _, column := range []string{"log_chat_id", "log_channel_id", "admin_chat_id", "user_chat_id"} {
-			for _, table := range tables {
-				if table == "chats" || table == "channels" || table == "chat_id_migrations" ||
-					!tx.Migrator().HasColumn(table, column) {
-					continue
-				}
-				if err := tx.Table(table).Where(column+" = ?", oldID).Update(column, newID).Error; err != nil {
-					return fmt.Errorf("move %s references in %s: %w", column, table, err)
-				}
-			}
-		}
-
-		if err := tx.Model(&models.Chat{}).Where("chat_id = ?", oldID).
-			Updates(map[string]any{"is_inactive": true, "updated_at": now}).Error; err != nil {
-			return fmt.Errorf("mark old chat inactive: %w", err)
-		}
-		return tx.Create(&chatIDMigration{OldChatID: oldID, NewChatID: newID, MigratedAt: now}).Error
+		return migrateChatIDTx(tx, oldID, newID, newTitle)
 	})
 	if err != nil {
 		return err
@@ -154,6 +61,191 @@ func MigrateChatID(oldID, newID int64, newTitle string) error {
 
 	invalidateMigratedChatCaches(oldID)
 	invalidateMigratedChatCaches(newID)
+	return nil
+}
+
+func validateChatIDMigration(oldID, newID int64) error {
+	if oldID >= 0 || newID >= 0 || oldID == newID {
+		return fmt.Errorf("invalid Telegram chat migration %d -> %d", oldID, newID)
+	}
+	return nil
+}
+
+func migrateChatIDTx(tx *gorm.DB, oldID, newID int64, newTitle string) error {
+	oldChat, err := lockMigrationSource(tx, oldID)
+	if err != nil {
+		return err
+	}
+	done, err := checkExistingMigration(tx, oldID, newID, newTitle)
+	if err != nil || done {
+		return err
+	}
+	if err := ensureMigrationTargetAbsent(tx, newID); err != nil {
+		return err
+	}
+
+	tables, err := tx.Migrator().GetTables()
+	if err != nil {
+		return fmt.Errorf("list database tables for chat migration: %w", err)
+	}
+	chatTables, err := findChatScopedTables(tx, tables, newID)
+	if err != nil {
+		return err
+	}
+
+	now := time.Now()
+	if err := createMigratedChat(tx, oldChat, oldID, newID, newTitle, now); err != nil {
+		return err
+	}
+	if err := moveChatScopedRows(tx, chatTables, oldID, newID); err != nil {
+		return err
+	}
+	if err := moveChatReferenceColumns(tx, tables, oldID, newID); err != nil {
+		return err
+	}
+	if err := markMigrationSourceInactive(tx, oldID, now); err != nil {
+		return err
+	}
+	return tx.Create(&chatIDMigration{OldChatID: oldID, NewChatID: newID, MigratedAt: now}).Error
+}
+
+func lockMigrationSource(tx *gorm.DB, oldID int64) (models.Chat, error) {
+	var oldChat models.Chat
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("chat_id = ?", oldID).First(&oldChat).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return oldChat, ErrChatMigrationSourceNotFound
+	}
+	return oldChat, err
+}
+
+func checkExistingMigration(tx *gorm.DB, oldID, newID int64, newTitle string) (bool, error) {
+	var prior chatIDMigration
+	err := tx.Where("old_chat_id = ?", oldID).First(&prior).Error
+	if err == nil {
+		if prior.NewChatID != newID {
+			return false, ErrChatMigrationConflict
+		}
+		if newTitle == "" {
+			return true, nil
+		}
+		err = tx.Model(&models.Chat{}).Where("chat_id = ?", newID).
+			Updates(map[string]any{"chat_name": newTitle, "is_inactive": false, "updated_at": time.Now()}).Error
+		return true, err
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, err
+	}
+
+	var mapped chatIDMigration
+	err = tx.Where("new_chat_id = ?", newID).First(&mapped).Error
+	if err == nil {
+		return false, ErrChatMigrationConflict
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, err
+	}
+	return false, nil
+}
+
+func ensureMigrationTargetAbsent(tx *gorm.DB, newID int64) error {
+	var target models.Chat
+	err := tx.Where("chat_id = ?", newID).First(&target).Error
+	if err == nil {
+		return fmt.Errorf("%w: chats", ErrChatMigrationTargetExists)
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
+	return nil
+}
+
+func findChatScopedTables(tx *gorm.DB, tables []string, newID int64) ([]string, error) {
+	chatTables := make([]string, 0, len(tables))
+	for _, table := range tables {
+		if table == "chats" || table == "channels" || table == "chat_id_migrations" ||
+			!tx.Migrator().HasColumn(table, "chat_id") {
+			continue
+		}
+		if err := checkChatTableTargetEmpty(tx, table, newID); err != nil {
+			return nil, err
+		}
+		chatTables = append(chatTables, table)
+	}
+	return chatTables, nil
+}
+
+func checkChatTableTargetEmpty(tx *gorm.DB, table string, newID int64) error {
+	var count int64
+	if err := tx.Table(table).Where("chat_id = ?", newID).Count(&count).Error; err != nil {
+		return fmt.Errorf("check target ID in %s: %w", table, err)
+	}
+	if count != 0 {
+		return fmt.Errorf("%w: %s", ErrChatMigrationTargetExists, table)
+	}
+	return nil
+}
+
+func createMigratedChat(tx *gorm.DB, oldChat models.Chat, oldID, newID int64, newTitle string, now time.Time) error {
+	title := oldChat.ChatName
+	if newTitle != "" {
+		title = newTitle
+	}
+	newChat := models.Chat{
+		ChatId:       newID,
+		ChatName:     title,
+		Language:     oldChat.Language,
+		Users:        append(models.Int64Array(nil), oldChat.Users...),
+		IsInactive:   false,
+		LastActivity: now,
+		CreatedAt:    oldChat.CreatedAt,
+		UpdatedAt:    now,
+	}
+	if err := tx.Create(&newChat).Error; err != nil {
+		return fmt.Errorf("create migrated chat row: %w", err)
+	}
+	return nil
+}
+
+func moveChatScopedRows(tx *gorm.DB, tables []string, oldID, newID int64) error {
+	for _, table := range tables {
+		if err := tx.Table(table).Where("chat_id = ?", oldID).Update("chat_id", newID).Error; err != nil {
+			return fmt.Errorf("move chat_id references in %s: %w", table, err)
+		}
+	}
+	return nil
+}
+
+func moveChatReferenceColumns(tx *gorm.DB, tables []string, oldID, newID int64) error {
+	for _, rule := range chatIDReferenceRules {
+		if !rule.updateSource {
+			continue
+		}
+		for _, table := range tables {
+			if table == "chats" || table == "channels" || table == "chat_id_migrations" ||
+				!tx.Migrator().HasColumn(table, rule.column) {
+				continue
+			}
+			if err := updateChatReference(tx, table, rule.column, oldID, newID); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func updateChatReference(tx *gorm.DB, table, column string, oldID, newID int64) error {
+	if err := tx.Table(table).Where(column+" = ?", oldID).Update(column, newID).Error; err != nil {
+		return fmt.Errorf("move %s references in %s: %w", column, table, err)
+	}
+	return nil
+}
+
+func markMigrationSourceInactive(tx *gorm.DB, oldID int64, now time.Time) error {
+	if err := tx.Model(&models.Chat{}).Where("chat_id = ?", oldID).
+		Updates(map[string]any{"is_inactive": true, "updated_at": now}).Error; err != nil {
+		return fmt.Errorf("mark old chat inactive: %w", err)
+	}
 	return nil
 }
 
