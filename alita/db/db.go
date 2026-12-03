@@ -41,7 +41,7 @@ const (
 )
 
 const (
-	DefaultWelcome = "Hey {first}, how are you?"
+	DefaultWelcome = "Welcome {mention}!"
 	DefaultGoodbye = "Sad to see you leaving {first}"
 )
 
