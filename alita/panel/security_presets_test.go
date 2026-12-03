@@ -227,12 +227,28 @@ func TestSecurityPresetAuthenticationAndLimitedAdminRights(t *testing.T) {
 	}
 
 	limitedFixture, limitedChatID := newSettingsFixture(t)
-	limitedFixture.client.rights[settingsFixtureUserID] = panelFakeRights{canChangeInfo: true}
-	limitedWrite := panelRequest(t, limitedFixture.handler, http.MethodPost, securityPresetsPath(limitedChatID),
-		readFixture(t, "initdata_main.txt"),
+	limitedPath := securityPresetsPath(limitedChatID)
+	limitedRaw := readFixture(t, "initdata_main.txt")
+	createdForApply := panelRequest(t, limitedFixture.handler, http.MethodPost, limitedPath, limitedRaw,
 		`{"name":"Restricted","changes":{"antispam.probation_enabled":true}}`, "application/json")
-	if limitedWrite.Code != http.StatusBadRequest {
-		t.Fatalf("limited admin restricted-setting create status = %d, want 400 (body %s)", limitedWrite.Code, limitedWrite.Body.String())
+	if createdForApply.Code != http.StatusCreated {
+		t.Fatalf("full admin preset create status = %d, want 201 (body %s)", createdForApply.Code, createdForApply.Body.String())
+	}
+	limitedFixture.client.rights[settingsFixtureUserID] = panelFakeRights{canChangeInfo: true}
+	limitedWrite := panelRequest(t, limitedFixture.handler, http.MethodPost, limitedPath, limitedRaw,
+		`{"name":"Restricted copy","changes":{"antispam.probation_enabled":true}}`, "application/json")
+	if limitedWrite.Code != http.StatusForbidden {
+		t.Fatalf("limited admin restricted-setting create status = %d, want 403 (body %s)", limitedWrite.Code, limitedWrite.Body.String())
+	}
+	listedForApply := panelRequest(t, limitedFixture.handler, http.MethodGet, limitedPath, limitedRaw, "", "")
+	var limitedList securityPresetListResponse
+	if err := json.Unmarshal(listedForApply.Body.Bytes(), &limitedList); err != nil || len(limitedList.Presets) != 1 {
+		t.Fatalf("list preset for limited apply = %+v, error %v", limitedList, err)
+	}
+	applyLimited := panelRequest(t, limitedFixture.handler, http.MethodPost,
+		fmt.Sprintf("%s/%d/apply", limitedPath, limitedList.Presets[0].ID), limitedRaw, `{}`, "application/json")
+	if applyLimited.Code != http.StatusForbidden {
+		t.Fatalf("limited admin preset apply status = %d, want 403 (body %s)", applyLimited.Code, applyLimited.Body.String())
 	}
 }
 
