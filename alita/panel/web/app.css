@@ -2787,3 +2787,22 @@ body.ng-protection-setup-active .bottom-nav { display: none !important; }
 @media (prefers-reduced-motion: reduce) {
   .ng-setup-page *, .ng-setup-page *::before, .ng-setup-page *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+
+.welcome-token-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-top: 7px;
+}
+.welcome-token-buttons button {
+	min-height: 30px;
+	padding: 5px 9px;
+	border: 1px solid var(--separator);
+	border-radius: 9px;
+	background: transparent;
+	color: var(--text);
+	font: inherit;
+	font-size: 11px;
+}
+.welcome-token-buttons button:disabled { opacity: .5; }
