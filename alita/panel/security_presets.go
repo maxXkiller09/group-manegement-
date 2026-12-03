@@ -210,9 +210,13 @@ func (p *Panel) handleSecurityPresetUpdate(w http.ResponseWriter, r *http.Reques
 
 func (p *Panel) handleSecurityPresetDuplicate(w http.ResponseWriter, r *http.Request) {
 	session, access, ok := p.chatRequest(w, r)
-	if !ok || !requireWritable(w, access) { return }
+	if !ok || !requireWritable(w, access) {
+		return
+	}
 	presetID, ok := parseSecurityPresetID(w, r)
-	if !ok { return }
+	if !ok {
+		return
+	}
 	var body struct {
 		Name string `json:"name"`
 	}
