@@ -544,14 +544,22 @@ func TestDeclaredSettingsAcrossSurfaces(t *testing.T) {
 		if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 			t.Fatal(err)
 		}
+		panelOnly, panelOnlyOK := chatsettings.Lookup(chatsettings.WelcomeText.Key)
+		if !panelOnlyOK || panelOnly.Type != chatsettings.Text || panelOnly.Right != chatsettings.ChangeInfo {
+			t.Errorf("panel-only welcome text declaration = %+v/%t, want text with ChangeInfo", panelOnly, panelOnlyOK)
+		}
 		for _, module := range body.Modules {
 			for _, field := range module.Fields {
-				if field.Writable {
-					key := module.Key + "." + field.Key
-					setting, covered := byKey[key]
-					if !declared[key] || !covered || setting.noPanel {
-						t.Errorf("writable panel field %s has no declared surface contract", key)
-					}
+				if !field.Writable {
+					continue
+				}
+				key := module.Key + "." + field.Key
+				if key == chatsettings.WelcomeText.Key {
+					continue // Panel-only text editor; intentionally absent from /settings contracts.
+				}
+				setting, covered := byKey[key]
+				if !declared[key] || !covered || setting.noPanel {
+					t.Errorf("writable panel field %s has no declared surface contract", key)
 				}
 			}
 		}
