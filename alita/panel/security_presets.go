@@ -38,7 +38,7 @@ var securityPresetModules = map[string]bool{
 type securityPresetRecord struct {
 	ID        int64           `json:"id" gorm:"column:id"`
 	Name      string          `json:"name" gorm:"column:name"`
-	Changes   json.RawMessage `json:"changes" gorm:"column:changes"`
+	Changes   json.RawMessage `json:"changes" gorm:"column:values_json"`
 	CreatedAt time.Time       `json:"created_at" gorm:"column:created_at"`
 }
 
@@ -75,11 +75,11 @@ func (p *Panel) handleSecurityPresetsGet(w http.ResponseWriter, r *http.Request)
 	}
 	var records []models.SecurityPreset
 	if err := db.DB.WithContext(r.Context()).
-		Where("chat_id = ? AND creator_user_id = ?", access.ChatID, session.User.ID).
+		Where("chat_id = ? AND owner_user_id = ?", access.ChatID, session.User.ID).
 		Order("created_at ASC, id ASC").
 		Limit(maxSecurityPresetsPerCreator).
 		Find(&records).Error; err != nil {
-		log.WithError(err).WithFields(log.Fields{"chat_id": access.ChatID, "creator_user_id": session.User.ID}).Error("[SecurityPresets] failed to list presets")
+		log.WithError(err).WithFields(log.Fields{"chat_id": access.ChatID, "owner_user_id": session.User.ID}).Error("[SecurityPresets] failed to list presets")
 		writeJSONError(w, http.StatusInternalServerError, "preset_read_failed", "could not load saved presets")
 		return
 	}
@@ -171,7 +171,7 @@ func saveSecurityPreset(ctx context.Context, chatID, creatorID int64, name strin
 			return fmt.Errorf("lock chat for preset create: %w", err)
 		}
 		var count int64
-		if err := tx.Model(&models.SecurityPreset{}).Where("chat_id = ? AND creator_user_id = ?", chatID, creatorID).Count(&count).Error; err != nil {
+		if err := tx.Model(&models.SecurityPreset{}).Where("chat_id = ? AND owner_user_id = ?", chatID, creatorID).Count(&count).Error; err != nil {
 			return fmt.Errorf("count security presets: %w", err)
 		}
 		if count >= maxSecurityPresetsPerCreator {
@@ -182,7 +182,7 @@ func saveSecurityPreset(ctx context.Context, chatID, creatorID int64, name strin
 			Changes: json.RawMessage(changes),
 		}
 		result := tx.Clauses(clause.OnConflict{
-			Columns:   []clause.Column{{Name: "chat_id"}, {Name: "creator_user_id"}, {Name: "name"}},
+			Columns:   []clause.Column{{Name: "chat_id"}, {Name: "owner_user_id"}, {Name: "name"}},
 			DoNothing: true,
 		}).Create(&preset)
 		if result.Error != nil {
@@ -209,7 +209,7 @@ func (p *Panel) handleSecurityPresetDelete(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	result := db.DB.WithContext(r.Context()).Exec(
-		"DELETE FROM security_presets WHERE id = ? AND chat_id = ? AND creator_user_id = ?",
+		"DELETE FROM custom_presets WHERE id = ? AND chat_id = ? AND owner_user_id = ?",
 		presetID, access.ChatID, session.User.ID,
 	)
 	if result.Error != nil {
@@ -255,7 +255,7 @@ type securityPresetUndoResponse struct {
 func (p *Panel) loadOwnedSecurityPreset(w http.ResponseWriter, r *http.Request, chatID, creatorID, presetID int64) (securityPresetRecord, map[string]json.RawMessage, bool) {
 	var record models.SecurityPreset
 	if err := db.DB.WithContext(r.Context()).
-		Where("id = ? AND chat_id = ? AND creator_user_id = ?", presetID, chatID, creatorID).
+		Where("id = ? AND chat_id = ? AND owner_user_id = ?", presetID, chatID, creatorID).
 		First(&record).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			writeJSONError(w, http.StatusNotFound, "preset_not_found", "this preset was not found")
