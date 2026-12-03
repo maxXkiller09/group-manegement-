@@ -94,7 +94,7 @@ func migrateChatIDTx(tx *gorm.DB, oldID, newID int64, newTitle string) error {
 	}
 
 	now := time.Now()
-	if err := createMigratedChat(tx, oldChat, oldID, newID, newTitle, now); err != nil {
+	if err := createMigratedChat(tx, oldChat, newID, newTitle, now); err != nil {
 		return err
 	}
 	if err := moveChatScopedRows(tx, chatTables, oldID, newID); err != nil {
@@ -186,7 +186,7 @@ func checkChatTableTargetEmpty(tx *gorm.DB, table string, newID int64) error {
 	return nil
 }
 
-func createMigratedChat(tx *gorm.DB, oldChat models.Chat, oldID, newID int64, newTitle string, now time.Time) error {
+func createMigratedChat(tx *gorm.DB, oldChat models.Chat, newID int64, newTitle string, now time.Time) error {
 	title := oldChat.ChatName
 	if newTitle != "" {
 		title = newTitle
