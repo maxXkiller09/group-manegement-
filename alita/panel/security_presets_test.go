@@ -98,7 +98,7 @@ func TestSecurityPresetCreateListApplyAndDeleteAPI(t *testing.T) {
 	}
 
 	created := panelRequest(t, fixture.handler, http.MethodPost, path, raw,
-		`{"name":"Balanced","values_json":{"captcha.mode":"text","antiflood.limit":10}}`, "application/json")
+		`{"name":"Balanced","changes":{"captcha.mode":"text","antiflood.limit":10}}`, "application/json")
 	if created.Code != http.StatusCreated {
 		t.Fatalf("create status = %d, body %s", created.Code, created.Body.String())
 	}
@@ -204,9 +204,9 @@ func TestSecurityPresetRejectsNonSecurityAndInvalidValues(t *testing.T) {
 	raw := readFixture(t, "initdata_main.txt")
 	path := securityPresetsPath(chatID)
 	for _, body := range []string{
-		`{"name":"Bad","values_json":{"greetings.welcome_enabled":true}}`,
-		`{"name":"Bad","values_json":{"captcha.mode":"not-a-mode"}}`,
-		`{"name":"Bad","values_json":{"captcha.timeout":1000}}`,
+		`{"name":"Bad","changes":{"greetings.welcome_enabled":true}}`,
+		`{"name":"Bad","changes":{"captcha.mode":"not-a-mode"}}`,
+		`{"name":"Bad","changes":{"captcha.timeout":1000}}`,
 	} {
 		recorder := panelRequest(t, fixture.handler, http.MethodPost, path, raw, body, "application/json")
 		if recorder.Code != http.StatusBadRequest {
