@@ -9,7 +9,9 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
+	dto "github.com/prometheus/client_model/go"
 
 	"github.com/divkix/Alita_Robot/alita/utils/metrics"
 	"github.com/divkix/Alita_Robot/alita/utils/updatememo"
@@ -121,6 +123,60 @@ func TestTracingProcessorProcessUpdateCountsEveryUpdate(t *testing.T) {
 	if got := testutil.ToFloat64(processed) - before; got != 1 {
 		t.Fatalf("webhook updates processed delta = %v, want 1", got)
 	}
+}
+
+func TestTracingProcessorObservesUpdateDuration(t *testing.T) {
+	processor := TracingProcessor{}
+	dispatcher := ext.NewDispatcher(&ext.DispatcherOpts{MaxRoutines: -1})
+	const metricName = "alita_update_processing_duration_seconds"
+
+	before := uint64(0)
+	families, err := prometheus.DefaultGatherer.Gather()
+	if err != nil {
+		t.Fatalf("Gather() before update: %v", err)
+	}
+	for _, family := range families {
+		if family.GetName() != metricName {
+			continue
+		}
+		for _, metric := range family.GetMetric() {
+			if metricLabelValue(metric, "update_type") == "unknown" && metricLabelValue(metric, "outcome") == "ok" {
+				before += metric.GetHistogram().GetSampleCount()
+			}
+		}
+	}
+
+	if err := processor.ProcessUpdate(dispatcher, &gotgbot.Bot{}, &ext.Context{}); err != nil {
+		t.Fatalf("ProcessUpdate() error = %v", err)
+	}
+
+	after := uint64(0)
+	families, err = prometheus.DefaultGatherer.Gather()
+	if err != nil {
+		t.Fatalf("Gather() after update: %v", err)
+	}
+	for _, family := range families {
+		if family.GetName() != metricName {
+			continue
+		}
+		for _, metric := range family.GetMetric() {
+			if metricLabelValue(metric, "update_type") == "unknown" && metricLabelValue(metric, "outcome") == "ok" {
+				after += metric.GetHistogram().GetSampleCount()
+			}
+		}
+	}
+	if after-before != 1 {
+		t.Fatalf("update duration sample count delta = %d, want 1", after-before)
+	}
+}
+
+func metricLabelValue(metric *dto.Metric, name string) string {
+	for _, label := range metric.GetLabel() {
+		if label.GetName() == name {
+			return label.GetValue()
+		}
+	}
+	return ""
 }
 
 func TestTracingProcessorLabelsOutcomeAndKnownCommand(t *testing.T) {

@@ -42,6 +42,14 @@ func TestRedisHookCountsCommandsAndPipelines(t *testing.T) {
 	}
 }
 
+func TestStartupDurationMetric(t *testing.T) {
+	StartupDuration.Set(1.25)
+	if got := testutil.ToFloat64(StartupDuration); got != 1.25 {
+		t.Fatalf("startup duration = %v, want 1.25", got)
+	}
+	StartupDuration.Set(0)
+}
+
 func TestBotAPIMethod(t *testing.T) {
 	const token = "123456789:AAEhBP0av28tj9l6fsa7nyOTaVtnhcjpRBE"
 	for path, want := range map[string]string{
