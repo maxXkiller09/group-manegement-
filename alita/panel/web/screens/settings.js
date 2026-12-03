@@ -488,6 +488,25 @@ function drawSettings(root, chatID, data, chat = {}) {
 			const value = document.createElement("div");
 			value.className = "setting-value";
 			value.append(control);
+			if (module.key === "greetings" && field.key === "welcome_text" && control.tagName === "TEXTAREA") {
+				const tokens = document.createElement("div");
+				tokens.className = "welcome-token-buttons";
+				for (const [labelText, token] of [["Mention", "{mention}"], ["First name", "{first}"], ["Group name", "{chatname}"]]) {
+					const button = document.createElement("button");
+					button.type = "button";
+					button.textContent = labelText;
+					button.disabled = !writable;
+					button.addEventListener("click", () => {
+						const start = control.selectionStart ?? control.value.length;
+						const end = control.selectionEnd ?? start;
+						control.setRangeText(token, start, end, "end");
+						control.dispatchEvent(new Event("input", { bubbles: true }));
+						control.focus();
+					});
+					tokens.append(button);
+				}
+				value.append(tokens);
+			}
 			if (info.unit && field.type === "int") {
 				value.append(textElement("span", info.unit, "muted"));
 			}
