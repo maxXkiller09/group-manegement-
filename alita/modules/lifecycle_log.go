@@ -65,8 +65,18 @@ func enqueueLifecycleLog(b *gotgbot.Bot, eventKey, message string) {
 }
 
 func enqueueLifecycleLogWithBuilder(b *gotgbot.Bot, eventKey string, prepare func() string) {
-	if b == nil || config.AppConfig == nil || config.AppConfig.MessageDump == 0 || eventKey == "" || prepare == nil {
+	if b == nil || eventKey == "" || prepare == nil {
 		return
+	}
+
+	// Prefer the owner-configured global log group. MESSAGE_DUMP remains a
+	// compatibility fallback for deployments that have not run /loggc setup.
+	chatID, err := getGlobalLogChat()
+	if err != nil {
+		if config.AppConfig == nil || config.AppConfig.MessageDump == 0 {
+			return
+		}
+		chatID = config.AppConfig.MessageDump
 	}
 
 	now := time.Now()
@@ -93,7 +103,7 @@ func enqueueLifecycleLogWithBuilder(b *gotgbot.Bot, eventKey string, prepare fun
 	lifecycleLogState.nextSend = sendAt.Add(lifecycleLogMinInterval)
 	lifecycleLogState.pending++
 	task := lifecycleLogTask{
-		bot: b, chatID: config.AppConfig.MessageDump, eventKey: eventKey,
+		bot: b, chatID: chatID, eventKey: eventKey,
 		prepare: prepare, sendAt: sendAt,
 	}
 	lifecycleLogState.Unlock()
