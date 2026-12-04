@@ -109,13 +109,35 @@ func TestNexGuardHelpCopyHasNoRemovedLinksOrClaims(t *testing.T) {
 
 func TestNexGuardDefaultHinglishCopy(t *testing.T) {
 	useRealLocales(t)
-	wantStart := "🛡️ <b>NexGuard</b>\n<i>Aapke group ki suraksha, bina jhanjhat.</i>\n\n✅ Spam, raid aur bots se bachao\n✅ Welcome, rules, warnings, notes, sab ek jagah\n✅ Mini App me tap karke settings badlo\n\n<b>Shuru kaise karein:</b>\n1️⃣ Mujhe apne group me add karo\n2️⃣ Mujhe admin banao\n3️⃣ Neeche <b>Open admin panel</b> dabao"
+	wantStart := "<b>🛡️ NexGuard</b>\n<i>Aapke group ki suraksha, bina jhanjhat.</i>\n\n▬▬▬▬▬▬▬▬▬▬▬▬\n🚫 Spam, raid aur fake bots se bachao\n⚡ Warn, mute, ban: ek tap me\n🎛️ Mini App se poora control\n▬▬▬▬▬▬▬▬▬▬▬▬\n\n<b>3 step me shuru karo</b>\n<b>1.</b> Mujhe apne group me add karo\n<b>2.</b> Mujhe admin banao\n<b>3.</b> Neeche <b>Open admin panel</b> dabao"
 	if got := getHelpLocaleText(t, "en", "help_bot_intro"); got != wantStart {
 		t.Errorf("PM /start copy = %q, want %q", got, wantStart)
 	}
-	wantGroup := "🛡️ <b>NexGuard active hai.</b>\nSettings ke liye admin panel kholo, commands ke liye /help."
+	wantGroup := "<b>🛡️ NexGuard active hai</b>\nSettings ke liye <b>Open admin panel</b> dabao.\nCommands ke liye /help likho."
 	if got := getHelpLocaleText(t, "en", "help_pm_questions"); got != wantGroup {
 		t.Errorf("group /start copy = %q, want %q", got, wantGroup)
+	}
+	wantButtons := map[string]string{
+		"help_button_add_to_chat":   "🚀 Group me add karo",
+		"panel_open_button":         "🛡️ Open admin panel",
+		"help_button_commands_help": "📚 Help",
+		"help_button_language":      "🌐 Language",
+		"help_click_here":           "📚 Help in PM",
+	}
+	for key, want := range wantButtons {
+		if got := getHelpLocaleText(t, "en", key); got != want {
+			t.Errorf("%s = %q, want %q", key, got, want)
+		}
+	}
+	for key, wantCount := range map[string]int{
+		"help_bot_intro": 0, "help_pm_questions": 0,
+		"help_button_add_to_chat": 0, "panel_open_button": 0,
+		"help_button_commands_help": 0, "help_button_language": 0,
+		"help_click_here": 0,
+	} {
+		if got := strings.Count(getHelpLocaleText(t, "en", key), "%s"); got != wantCount {
+			t.Errorf("%s has %d %%s placeholders, want %d", key, got, wantCount)
+		}
 	}
 	if got, want := getHelpLocaleText(t, "en", "help_donatetext"), "Abhi koi donation option nahi hai. NexGuard free hai."; got != want {
 		t.Errorf("/donate copy = %q, want %q", got, want)

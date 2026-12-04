@@ -1033,7 +1033,7 @@ captcha_max_attempts_invalid: "Invalid value. Please specify a number between 1 
 captcha_max_attempts_set: "Maximum verification attempts set to <b>%d</b>"
 
 # Help module strings
-help_pm_questions: "🛡️ <b>NexGuard active hai.</b>\nSettings ke liye admin panel kholo, commands ke liye /help."
+help_pm_questions: "<b>🛡️ NexGuard active hai</b>\nSettings ke liye <b>Open admin panel</b> dabao.\nCommands ke liye /help likho."
 help_config_private_only: Configuration only works in private
 
 # Rules/helpers module strings
@@ -1477,12 +1477,12 @@ help_button_news_channel: ""
 help_button_support_group: ""
 help_button_configuration: "Configuration ⚙️"
 help_button_about: "ℹ️ About"
-help_button_add_to_chat: "➕ Group me add karo"
+help_button_add_to_chat: "🚀 Group me add karo"
 help_button_add_alita: "➕ Add NexGuard to chat!"
 help_button_share: "📤 Share"
 help_share_text: "NexGuard Robot — a free, open-source Telegram group management bot."
 help_about_panel_hint: "\n\n📊 Admins: open the dashboard any time from the menu button next to the message box."
-help_button_commands_help: "📚 Commands & Help"
+help_button_commands_help: "📚 Help"
 help_button_language: "🌐 Language"
 help_click_button_info: "Click on the button below to get info about me!"
 help_click_here: "📚 Help in PM"
@@ -1618,7 +1618,7 @@ formatting_press_button: "Press the button below to get Markdown Help!"
 formatting_large_options: "NexGuard supports a large number of formatting options to make your messages more expressive. Take a look!"
 
 # Help module additional strings
-help_bot_intro: "🛡️ <b>NexGuard</b>\n<i>Aapke group ki suraksha, bina jhanjhat.</i>\n\n✅ Spam, raid aur bots se bachao\n✅ Welcome, rules, warnings, notes, sab ek jagah\n✅ Mini App me tap karke settings badlo\n\n<b>Shuru kaise karein:</b>\n1️⃣ Mujhe apne group me add karo\n2️⃣ Mujhe admin banao\n3️⃣ Neeche <b>Open admin panel</b> dabao"
+help_bot_intro: "<b>🛡️ NexGuard</b>\n<i>Aapke group ki suraksha, bina jhanjhat.</i>\n\n▬▬▬▬▬▬▬▬▬▬▬▬\n🚫 Spam, raid aur fake bots se bachao\n⚡ Warn, mute, ban: ek tap me\n🎛️ Mini App se poora control\n▬▬▬▬▬▬▬▬▬▬▬▬\n\n<b>3 step me shuru karo</b>\n<b>1.</b> Mujhe apne group me add karo\n<b>2.</b> Mujhe admin banao\n<b>3.</b> Neeche <b>Open admin panel</b> dabao"
 help_pm_intro: "Namaste %s!\n🛡️ Main NexGuard hoon.\n\nAapke group ko simple aur safe rakhne mein help karta hoon.\nSpam, raid aur unwanted bots ko manage karne ke tools milte hain.\n\n<b>Useful commands:</b>\n- /start: Welcome menu kholo.\n- /help: Commands aur settings dekho.\n- /about: NexGuard ke features dekho."
 # Captcha module additional strings
 captcha_settings_header: "<b>Captcha Settings:</b>"

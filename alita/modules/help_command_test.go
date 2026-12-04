@@ -640,7 +640,7 @@ func TestHelpDescriptorsPreserveDeepLinksAndModuleRouting(t *testing.T) {
 		command string
 		want    string
 	}{
-		{"/start", "🛡️ <b>NexGuard</b>"},
+		{"/start", "<b>🛡️ NexGuard</b>\n<i>Aapke group ki suraksha, bina jhanjhat.</i>\n\n▬▬▬▬▬▬▬▬▬▬▬▬\n🚫 Spam, raid aur fake bots se bachao\n⚡ Warn, mute, ban: ek tap me\n🎛️ Mini App se poora control\n▬▬▬▬▬▬▬▬▬▬▬▬\n\n<b>3 step me shuru karo</b>\n<b>1.</b> Mujhe apne group me add karo\n<b>2.</b> Mujhe admin banao\n<b>3.</b> Neeche <b>Open admin panel</b> dabao"},
 		{"/start about", "About NexGuard"},
 		{"/start extend", "/promote"},
 		{"/start help_admin", "/promote"},

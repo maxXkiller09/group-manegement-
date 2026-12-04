@@ -28,6 +28,18 @@ func TestPrivateStartPanelButtonOpensGroupPicker(t *testing.T) {
 	if len(markup.InlineKeyboard) != 3 || len(markup.InlineKeyboard[1]) != 1 {
 		t.Fatalf("private start keyboard = %+v, want three rows with a full-width panel row", markup.InlineKeyboard)
 	}
+	if got, want := markup.InlineKeyboard[0][0].Text, "🚀 Group me add karo"; got != want {
+		t.Errorf("private Add button = %q, want %q", got, want)
+	}
+	if got, want := markup.InlineKeyboard[1][0].Text, "🛡️ Open admin panel"; got != want {
+		t.Errorf("private panel button = %q, want %q", got, want)
+	}
+	if got, want := markup.InlineKeyboard[2][0].Text, "📚 Help"; got != want {
+		t.Errorf("private Help button = %q, want %q", got, want)
+	}
+	if got, want := markup.InlineKeyboard[2][1].Text, "🌐 Language"; got != want {
+		t.Errorf("private Language button = %q, want %q", got, want)
+	}
 	button := markup.InlineKeyboard[1][0]
 	if button.WebApp == nil {
 		t.Fatalf("panel button = %+v, want a WebApp button", button)
@@ -74,6 +86,12 @@ func TestGroupStartHasPanelAndHelpInPMButtons(t *testing.T) {
 	if len(markup.InlineKeyboard) != 2 {
 		t.Fatalf("group start rows = %d, want panel and PM help rows", len(markup.InlineKeyboard))
 	}
+	if got, want := markup.InlineKeyboard[0][0].Text, "🛡️ Open admin panel"; got != want {
+		t.Errorf("group panel button = %q, want %q", got, want)
+	}
+	if got, want := markup.InlineKeyboard[1][0].Text, "📚 Help in PM"; got != want {
+		t.Errorf("group Help in PM button = %q, want %q", got, want)
+	}
 	if got, want := markup.InlineKeyboard[0][0].Url, fmt.Sprintf("https://t.me/AlitaTestBot/nexguard_panel?startapp=chat_%d", group.Id); got != want {
 		t.Errorf("group panel URL = %q, want %q", got, want)
 	}
@@ -101,6 +119,9 @@ func TestGroupStartHidesPanelButtonWhenDisabled(t *testing.T) {
 	markup := markupOf(t, client.onlyCall(t, "sendMessage"))
 	if len(markup.InlineKeyboard) != 1 || len(markup.InlineKeyboard[0]) != 1 {
 		t.Fatalf("group start keyboard = %+v, want only Help in PM", markup.InlineKeyboard)
+	}
+	if got, want := markup.InlineKeyboard[0][0].Text, "📚 Help in PM"; got != want {
+		t.Errorf("group Help in PM button without panel = %q, want %q", got, want)
 	}
 	if got, want := markup.InlineKeyboard[0][0].Url, "https://t.me/AlitaTestBot?start=help_help"; got != want {
 		t.Errorf("group Help in PM URL = %q, want %q", got, want)
