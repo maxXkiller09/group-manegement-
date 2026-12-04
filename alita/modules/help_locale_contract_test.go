@@ -118,11 +118,11 @@ func TestNexGuardDefaultHinglishCopy(t *testing.T) {
 		t.Errorf("group /start copy = %q, want %q", got, wantGroup)
 	}
 	wantButtons := map[string]string{
-		"help_button_add_to_chat": "🚀 Group me add karo",
-		"panel_open_button": "🛡️ Open admin panel",
+		"help_button_add_to_chat":   "🚀 Group me add karo",
+		"panel_open_button":         "🛡️ Open admin panel",
 		"help_button_commands_help": "📚 Help",
-		"help_button_language": "🌐 Language",
-		"help_click_here": "📚 Help in PM",
+		"help_button_language":      "🌐 Language",
+		"help_click_here":           "📚 Help in PM",
 	}
 	for key, want := range wantButtons {
 		if got := getHelpLocaleText(t, "en", key); got != want {
