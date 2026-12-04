@@ -87,6 +87,7 @@ func TestRepositoryMigrationChain(t *testing.T) {
 
 	assertBlacklistActionsAccepted(t, database)
 	assertJoinRequestCaptchaMigrationIdempotent(t, database, migrationsPath)
+	assertSecurityPresetsConstraints(t, database)
 
 	var records []SchemaMigration
 	if err := database.Order("version").Find(&records).Error; err != nil {
@@ -205,6 +206,58 @@ func assertJoinRequestCaptchaMigrationIdempotent(t *testing.T, database *gorm.DB
 	}
 	if stored.FirstName != firstName || !stored.TriggerUpdated {
 		t.Fatalf("reapplied migration persisted %+v, want first name %q and updated timestamp", stored, firstName)
+	}
+}
+
+// assertSecurityPresetsConstraints verifies creator-scoped uniqueness, JSON
+// object validation and chat deletion cleanup for private security presets.
+func assertSecurityPresetsConstraints(t *testing.T, database *gorm.DB) {
+	t.Helper()
+
+	const chatID = int64(-1001234567892)
+	tx := database.Begin()
+	if tx.Error != nil {
+		t.Fatalf("begin security preset constraint check: %v", tx.Error)
+	}
+	defer tx.Rollback()
+
+	if err := tx.Exec(`INSERT INTO chats (chat_id, chat_name) VALUES (?, 'security preset constraint check')`, chatID).Error; err != nil {
+		t.Fatalf("insert chat for security preset constraint check: %v", err)
+	}
+	insert := `INSERT INTO custom_presets (chat_id, owner_user_id, name, values_json) VALUES (?, ?, ?, ?::jsonb)`
+	if err := tx.Exec(insert, chatID, 101, "Balanced", `{"captcha.mode":"text"}`).Error; err != nil {
+		t.Fatalf("insert first security preset: %v", err)
+	}
+	if err := tx.Exec(insert, chatID, 202, "Balanced", `{"captcha.mode":"math"}`).Error; err != nil {
+		t.Fatalf("same preset name should be private to another creator: %v", err)
+	}
+	if err := tx.SavePoint("security_preset_duplicate").Error; err != nil {
+		t.Fatalf("savepoint before duplicate preset check: %v", err)
+	}
+	if err := tx.Exec(insert, chatID, 101, "Balanced", `{"captcha.mode":"math"}`).Error; err == nil {
+		t.Fatal("duplicate preset name for the same creator unexpectedly succeeded")
+	}
+	if err := tx.RollbackTo("security_preset_duplicate").Error; err != nil {
+		t.Fatalf("rollback duplicate preset check: %v", err)
+	}
+	if err := tx.SavePoint("security_preset_json").Error; err != nil {
+		t.Fatalf("savepoint before JSON constraint check: %v", err)
+	}
+	if err := tx.Exec(insert, chatID, 303, "Invalid", `[]`).Error; err == nil {
+		t.Fatal("non-object preset values_json unexpectedly passed the JSONB constraint")
+	}
+	if err := tx.RollbackTo("security_preset_json").Error; err != nil {
+		t.Fatalf("rollback JSON constraint check: %v", err)
+	}
+	if err := tx.Exec(`DELETE FROM chats WHERE chat_id = ?`, chatID).Error; err != nil {
+		t.Fatalf("delete preset owner chat: %v", err)
+	}
+	var remaining int64
+	if err := tx.Raw(`SELECT COUNT(*) FROM custom_presets WHERE chat_id = ?`, chatID).Scan(&remaining).Error; err != nil {
+		t.Fatalf("count presets after chat deletion: %v", err)
+	}
+	if remaining != 0 {
+		t.Fatalf("presets remaining after chat deletion = %d, want 0", remaining)
 	}
 }
 
