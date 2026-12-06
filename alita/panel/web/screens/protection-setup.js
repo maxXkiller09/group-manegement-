@@ -1,12 +1,16 @@
 import { api } from "../api.js?v=2026.11.16-bootfix1";
 import { registerBack, unregisterBack } from "../back.js?v=2026.11.17-backstack1";
 import { createProtectionSetupState, backOneProtectionStep, withNightModeDisabled } from "../preset-state.mjs?v=2026.11.18-preset1";
-import { clear, loading, onLeave, setHeader, showError, textElement, toast } from "../ui.js?v=2026.11.16-bootfix1";
+import { clear, haptic, loading, onLeave, setHeader, showError, textElement, toast } from "../ui.js?v=2026.11.16-bootfix1";
+import {
+  FEATURES, MAX_CUSTOM_NAME, buildTarget, cleanCustomName, defaultFeatureStates, emptyFeatureStates,
+  enabledCount, fieldGroup, presetPayload, summarize,
+} from "../protection-features.mjs?v=2026.12.05-simple-setup1";
 
 const PRESETS = {
   low: {
-    label: "Low Protection",
-    description: "Basic control. Kuch automatic protections OFF rahengi.",
+    label: "Basic Security",
+    description: "Halki safety. Flood aur warnings ON, baaki aap chuno.",
     tone: "khula",
     values: withNightModeDisabled({
       "captcha.enabled": false,
@@ -19,11 +23,11 @@ const PRESETS = {
     }),
   },
   balanced: {
-    label: "Balanced - Recommended",
-    description: "Daily group ke liye balanced protection.",
+    label: "Balanced Security - Recommended",
+    description: "Roz ke group ke liye best. Spam aur naye members par bhi nazar.",
     tone: "balanced",
     values: withNightModeDisabled({
-      "captcha.enabled": true, "captcha.mode": "math", "captcha.timeout": 2, "captcha.action": "kick", "captcha.max_attempts": 3,
+      "captcha.enabled": false, "captcha.mode": "math", "captcha.timeout": 2, "captcha.action": "kick", "captcha.max_attempts": 3,
       "antiflood.limit": 7, "antiflood.action": "tmute", "antiflood.action_time": 3600, "antiflood.delete_messages": true,
       "warns.limit": 3, "warns.mode": "tmute", "warns.action_time": 3600, "warns.expiry": 604800,
       "antiraid.auto_threshold": 0,
@@ -36,11 +40,11 @@ const PRESETS = {
     }),
   },
   strict: {
-    label: "Strict Protection",
-    description: "Tighter limits aur automatic raid trigger.",
+    label: "High Security",
+    description: "Sabse zyada protection. Raid protection bhi ON.",
     tone: "sakht",
     values: withNightModeDisabled({
-      "captcha.enabled": true, "captcha.mode": "math", "captcha.timeout": 2, "captcha.action": "kick", "captcha.max_attempts": 2,
+      "captcha.enabled": false, "captcha.mode": "math", "captcha.timeout": 2, "captcha.action": "kick", "captcha.max_attempts": 2,
       "antiflood.limit": 5, "antiflood.action": "tmute", "antiflood.action_time": 21600, "antiflood.delete_messages": true,
       "warns.limit": 2, "warns.mode": "tmute", "warns.action_time": 21600, "warns.expiry": 259200,
       "antiraid.auto_threshold": 15,
@@ -52,6 +56,13 @@ const PRESETS = {
       "reports.enabled": true, "reports.mute_threshold": 0,
     }),
   },
+};
+
+// Fourth card: everything starts OFF and the user picks what they need.
+const CUSTOM_LEVEL = {
+  label: "Apni security banao",
+  description: "Sab kuch band se shuru. Jo chahiye sirf wahi ON karo aur apna naam do.",
+  tone: "custom",
 };
 
 // Exact declaration rights mirrored from alita/settings and
@@ -286,6 +297,7 @@ function actionBar(root, buttons, stacked = false) {
   bar.setAttribute("aria-label", "Wizard actions");
   for (const item of buttons) bar.append(actionButton(item.label, item.variant, item.onClick, item.disabled));
   root.append(bar);
+  return bar;
 }
 
 function statusRow(title, detail, ok) {
@@ -304,30 +316,6 @@ function levelIcon(tone) {
   icon.className = "ng-tool-icon ng-setup-level-icon tone-" + tone;
   icon.append(svgIcon("shield"));
   return icon;
-}
-
-function protectionOff(fields) {
-  const required = [
-    ["captcha.enabled", false],
-    ["antiflood.limit", 0],
-    ["antiraid.auto_threshold", 0],
-    ["antispam.aispam_enabled", false],
-    ["antispam.spamdb_enabled", false],
-    ["antispam.probation_enabled", false],
-  ];
-  return required.every(([key, value]) => fields.has(key) && same(fields.get(key).value, value));
-}
-
-function fieldGroup(key) {
-  if (key.startsWith("captcha.")) return "captcha";
-  if (key.startsWith("antiflood.")) return "antiflood";
-  if (key.startsWith("warns.")) return "warns";
-  if (key.startsWith("antiraid.")) return "antiraid";
-  if (key.startsWith("antispam.probation_")) return "probation";
-  if (key.startsWith("antispam.spamdb_")) return "antispam";
-  if (key.startsWith("reports.")) return "reports";
-  if (key.startsWith("nightmode.")) return "nightmode";
-  return "other";
 }
 
 function descriptionFor(key, value) {
@@ -394,6 +382,17 @@ function changedRow(key, before, after, meta = {}) {
   return row;
 }
 
+function summaryLine(title, items, tone) {
+  const row = document.createElement("div");
+  row.className = "ng-summary-row ng-summary-" + tone;
+  row.append(svgIcon(tone === "on" ? "check" : "cross"));
+  const copy = document.createElement("span");
+  copy.className = "ng-setup-access-copy";
+  copy.append(textElement("strong", title, "ng-setup-access-title"), textElement("span", items.length ? items.join(", ") : "Kuch nahi", "ng-setup-muted"));
+  row.append(copy);
+  return row;
+}
+
 function groupCard(label, description) {
   const wrap = document.createElement("section");
   wrap.className = "ng-setup-group";
@@ -422,6 +421,10 @@ export async function renderProtectionSetup(root, chatID, chat = {}) {
   const accessOK = chat.role === "admin" && Boolean(chat.bot_admin) && !initial.read_only;
   const state = {
     ...createProtectionSetupState(),
+    features: null,
+    customName: "",
+    presetNote: null,
+    presetSaved: false,
     targetChanges: new Map(),
     reviewValues: new Map(),
     skipped: new Map(),
@@ -431,6 +434,8 @@ export async function renderProtectionSetup(root, chatID, chat = {}) {
     applied: {},
     undo: null,
   };
+
+  state.features = defaultFeatureStates(PRESETS[state.preset].values);
 
   function wizardBack() {
     if (backOneProtectionStep(state)) {
@@ -463,8 +468,23 @@ export async function renderProtectionSetup(root, chatID, chat = {}) {
     return { allowed: true };
   }
 
+  function currentLevel() {
+    return state.preset === "custom" ? CUSTOM_LEVEL : PRESETS[state.preset];
+  }
+
+  function chooseLevel(key) {
+    state.preset = key;
+    state.features = key === "custom" ? emptyFeatureStates() : defaultFeatureStates(PRESETS[key].values);
+  }
+
+  // The exact settings for the switches the user left ON or OFF.
+  function targetValues() {
+    const base = state.preset === "custom" ? {} : PRESETS[state.preset].values;
+    return buildTarget(base, PRESETS.balanced.values, state.features, { nightModeOff: state.preset !== "custom" });
+  }
+
   function planned() {
-    const values = new Map(Object.entries(PRESETS[state.preset].values));
+    const values = new Map(Object.entries(targetValues()));
     const changes = new Map();
     const skipped = new Map();
     const already = new Map();
@@ -503,57 +523,28 @@ export async function renderProtectionSetup(root, chatID, chat = {}) {
     return head;
   }
 
-  function renderAccess() {
-    root.append(pageHeader(1, "Access check", "Presets sirf group admin apply kar sakte hain."));
-    const card = glassCard();
+  function accessNotes() {
     const rights = initial.rights ?? null;
-    const isAdmin = chat.role === "admin";
-    const isCreator = rights?.is_creator === true;
-    const restrict = typeof rights?.can_restrict_members === "boolean" ? rights.can_restrict_members : null;
-    const changeInfo = typeof rights?.can_change_info === "boolean" ? rights.can_change_info : null;
-    const botRestrict = !rights
-      ? null
-      : !chat.bot_admin
-        ? false
-        : typeof rights.bot_can_restrict_members === "boolean" ? rights.bot_can_restrict_members : null;
-    card.append(
-      statusRow("Admin", isCreator ? "Aap group ke creator ho." : isAdmin ? "Aap group admin ho." : "Aap group admin nahi ho.", isAdmin || isCreator),
-      statusRow("Restrict members", restrict === null ? "Telegram se permission status abhi nahi mila." : restrict ? "Aap members ko restrict kar sakte ho." : "Aapke paas Restrict members permission nahi hai.", restrict),
-      statusRow("Change info", changeInfo === null ? "Telegram se permission status abhi nahi mila." : changeInfo ? "Aap group info change kar sakte ho." : "Aapke paas Change group info permission nahi hai.", changeInfo),
-      statusRow("Bot can restrict", botRestrict === null ? "Bot ki permission status abhi unknown hai." : botRestrict ? "NexGuard members ko restrict kar sakta hai." : chat.bot_admin ? "NexGuard ko Restrict members permission nahi mili." : "NexGuard bot admin nahi hai.", botRestrict),
-    );
-    root.append(card);
-
-    if (!accessOK) {
-      const info = glassCard();
-      info.classList.add("ng-setup-info-card");
-      info.append(svgIcon("info"), textElement("p", "Abhi aap sirf settings dekh sakte ho, badal nahi sakte.", "ng-setup-info-copy"));
-      root.append(info);
+    if (chat.role !== "admin") return ["Aap group admin nahi ho, isliye abhi sirf dekh sakte ho."];
+    if (!chat.bot_admin) return ["NexGuard ko Telegram mein group admin banao, tabhi settings badal paoge."];
+    if (initial.read_only) return ["Ye group abhi sirf dekhne ke liye khula hai."];
+    if (rights && rights.can_restrict_members !== true) {
+      return ["Aapke paas Restrict members right nahi hai, isliye kuch settings skip ho sakti hain."];
     }
-    if (protectionOff(original)) {
-      const suggestion = glassCard();
-      suggestion.classList.add("ng-setup-suggestion-card");
-      suggestion.append(textElement("strong", "Protections abhi OFF hain", "ng-setup-access-title"));
-      suggestion.append(textElement("p", "Balanced preset se basic protection enable kar sakte ho. Apply se pehle changes review honge.", "ng-setup-muted"));
-      root.append(suggestion);
-    }
-
-    actionBar(root, [
-      { label: "Back", variant: "secondary", onClick: wizardBack },
-      {
-        label: accessOK ? "Continue" : "Presets disabled",
-        variant: "primary",
-        disabled: !accessOK,
-        onClick: () => { if (accessOK) { state.step = 2; draw(); } },
-      },
-    ]);
+    return [];
   }
 
   function renderLevels() {
-    root.append(pageHeader(2, "Protection level", "Apne group ke liye level chuno."));
+    root.append(pageHeader(1, "Security level chuno", "Ek level chuno. Agle step mein har cheez ko apne hisaab se ON ya OFF kar sakte ho."));
+    for (const note of accessNotes()) {
+      const info = glassCard();
+      info.classList.add("ng-setup-info-card");
+      info.append(svgIcon("info"), textElement("p", note, "ng-setup-info-copy"));
+      root.append(info);
+    }
     const choices = document.createElement("div");
     choices.className = "ng-setup-levels";
-    for (const [key, preset] of Object.entries(PRESETS)) {
+    for (const [key, preset] of Object.entries({ ...PRESETS, custom: CUSTOM_LEVEL })) {
       const label = document.createElement("label");
       label.className = "ng-setup-level-card" + (state.preset === key ? " selected" : "");
       const radio = document.createElement("input");
@@ -562,7 +553,7 @@ export async function renderProtectionSetup(root, chatID, chat = {}) {
       radio.value = key;
       radio.checked = state.preset === key;
       radio.setAttribute("aria-label", preset.label);
-      radio.addEventListener("change", () => { state.preset = key; draw(); });
+      radio.addEventListener("change", () => { chooseLevel(key); haptic("selection"); draw(); });
       const radioVisual = document.createElement("span");
       radioVisual.className = "ng-setup-radio-visual";
       radioVisual.setAttribute("aria-hidden", "true");
@@ -573,24 +564,130 @@ export async function renderProtectionSetup(root, chatID, chat = {}) {
       choices.append(label);
     }
     root.append(choices);
-
-    root.append(textElement("p", "Welcome settings, welcome text aur Locks unchanged rahenge. Night Mode har preset mein OFF hoga.", "ng-setup-footnote"));
-    root.append(textElement("p", "Locks ke liye Security Center ya /lock command use karo.", "ng-setup-footnote"));
+    root.append(textElement("p", "Captcha kisi bhi level mein ON nahi hota. Chahiye to agle step mein ON kar lena.", "ng-setup-footnote"));
     actionBar(root, [
       { label: "Back", variant: "secondary", onClick: wizardBack },
-      { label: "Continue", variant: "primary", onClick: () => { const plan = planned(); state.targetChanges = plan.changes; state.reviewValues = plan.values; state.skipped = plan.skipped; state.already = plan.already; state.step = 3; draw(); } },
+      { label: accessOK ? "Continue" : "Abhi sirf dekh sakte ho", variant: "primary", disabled: !accessOK, onClick: () => { if (accessOK) { state.step = 2; draw(); } } },
     ]);
   }
 
+  function renderFeatures() {
+    const custom = state.preset === "custom";
+    root.append(pageHeader(
+      2,
+      custom ? "Apni security banao" : "Kya ON rakhna hai?",
+      custom ? "Naam do, phir jo chahiye wo ON karo." : currentLevel().label + " ke switch niche hain. Koi bhi ON ya OFF kar sakte ho.",
+    ));
+
+    let syncNext = () => {};
+    if (custom) {
+      const nameCard = glassCard();
+      const nameLabel = textElement("label", "Security ka naam", "ng-setup-access-title");
+      nameLabel.htmlFor = "ng-custom-name";
+      const input = document.createElement("input");
+      input.id = "ng-custom-name";
+      input.type = "text";
+      input.className = "ng-setup-input";
+      input.maxLength = MAX_CUSTOM_NAME;
+      input.autocomplete = "off";
+      input.placeholder = "Jaise: Mera group";
+      input.value = state.customName;
+      input.addEventListener("input", () => { state.customName = input.value; syncNext(); });
+      nameCard.append(nameLabel, input, textElement("span", "Ye naam sirf aapko dikhega. Maximum " + MAX_CUSTOM_NAME + " characters.", "ng-setup-muted"));
+      root.append(nameCard);
+    }
+
+    const count = textElement("span", "", "ng-setup-chip ng-setup-chip-preset");
+    const updateCount = () => { count.textContent = enabledCount(state.features) + " / " + FEATURES.length + " ON"; };
+    updateCount();
+    root.append(count);
+
+    const list = glassCard();
+    list.classList.add("ng-feature-list");
+    for (const feature of FEATURES) {
+      const row = document.createElement("label");
+      row.className = "ng-feature-row" + (state.features[feature.key] ? " on" : "");
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.className = "ng-feature-input";
+      input.setAttribute("role", "switch");
+      input.checked = state.features[feature.key];
+      const copy = document.createElement("span");
+      copy.className = "ng-feature-copy";
+      copy.append(textElement("strong", feature.label, "ng-feature-title"), textElement("span", feature.hint, "ng-setup-muted"));
+      const stateText = textElement("span", input.checked ? "ON" : "OFF", "ng-feature-state");
+      const track = document.createElement("span");
+      track.className = "ng-switch";
+      track.setAttribute("aria-hidden", "true");
+      input.addEventListener("change", () => {
+        state.features[feature.key] = input.checked;
+        row.classList.toggle("on", input.checked);
+        stateText.textContent = input.checked ? "ON" : "OFF";
+        haptic("selection");
+        updateCount();
+        syncNext();
+      });
+      row.append(input, copy, stateText, track);
+      list.append(row);
+    }
+    root.append(list);
+
+    const needs = textElement("p", "Naam likho aur kam se kam ek switch ON karo.", "ng-setup-footnote ng-setup-needs");
+    if (custom) root.append(needs);
+    root.append(textElement(
+      "p",
+      custom
+        ? "Night Mode aur Locks waise hi rahenge. Time, limit aur action ke simple default lagenge; baad mein Security Center mein badal sakte ho."
+        : "Night Mode har preset mein OFF hoga. Locks waise hi rahenge. Time, limit aur action level ke hisaab se lagenge.",
+      "ng-setup-footnote",
+    ));
+
+    const bar = actionBar(root, [
+      { label: "Back", variant: "secondary", onClick: wizardBack },
+      { label: "Continue", variant: "primary", onClick: () => {
+        if (custom && (!cleanCustomName(state.customName) || enabledCount(state.features) === 0)) return;
+        const plan = planned();
+        state.targetChanges = plan.changes;
+        state.reviewValues = plan.values;
+        state.skipped = plan.skipped;
+        state.already = plan.already;
+        state.step = 3;
+        draw();
+      } },
+    ]);
+    const next = bar.querySelector(".primary");
+    syncNext = () => {
+      const ready = !custom || (Boolean(cleanCustomName(state.customName)) && enabledCount(state.features) > 0);
+      next.disabled = !ready;
+      next.setAttribute("aria-disabled", String(!ready));
+      needs.hidden = ready;
+    };
+    syncNext();
+  }
+
   function renderReview() {
-    root.append(pageHeader(3, "Review changes", "Har feature ka change, permission skip aur effect check karo."));
-    root.append(textElement("span", PRESETS[state.preset].label, "ng-setup-chip ng-setup-chip-preset"));
+    root.append(pageHeader(3, "Confirm karo", "Ye changes aapke group par lagenge."));
+    root.append(textElement("span", currentLevel().label, "ng-setup-chip ng-setup-chip-preset"));
+    const words = summarize(state.features);
+    const summary = glassCard();
+    summary.append(summaryLine("ON hoga", words.on, "on"), summaryLine("OFF rahega", words.off, "off"));
+    if (state.preset === "custom") {
+      summary.append(textElement("p", "Naam: " + cleanCustomName(state.customName) + ". Apply ke baad ye aapke private presets mein save hoga.", "ng-setup-muted"));
+    }
+    root.append(summary);
+    const details = document.createElement("details");
+    details.className = "ng-setup-details";
+    details.append(textElement("summary", "Poori details dekho"));
+    const detailsBody = document.createElement("div");
+    detailsBody.className = "ng-setup-details-body";
+    details.append(detailsBody);
+    root.append(details);
 
     let shown = 0;
     for (const group of GROUPS) {
       const rows = Array.from(state.reviewValues.entries()).filter(([key]) => fieldGroup(key) === group.key);
-      const showRaidPreview = group.key === "antiraid" && state.preset === "strict";
-      const showSpamWarnings = group.key === "antispam" && state.preset !== "low";
+      const showRaidPreview = group.key === "antiraid" && Number(state.reviewValues.get("antiraid.auto_threshold")) > 0;
+      const showSpamWarnings = group.key === "antispam" && state.reviewValues.get("antispam.spamdb_enabled") === true;
       if (!rows.length && !showRaidPreview && !showSpamWarnings) continue;
       const section = groupCard(group.label, group.description);
       for (const [key, value] of rows) {
@@ -599,7 +696,7 @@ export async function renderProtectionSetup(root, chatID, chat = {}) {
           already: state.already.has(key),
         }));
       }
-      if (group.key === "antispam" && state.preset !== "low") {
+      if (showSpamWarnings) {
         section.card.append(textElement("p", "New member join par CAS mein listed known spammer permanently ban hoga. LOLS/Shared ke separate toggles is preset se change nahi hote; agar ON hain to BAN action un par bhi lagega.", "ng-setup-muted"));
         if (original.get("antispam.spamdb_lols")?.value === true) {
           section.card.append(textElement("span", "LOLS abhi ON hai; false-positive ka risk ho sakta hai. LOLS-listed users par bhi BAN action lagega.", "ng-setup-chip ng-setup-chip-amber"));
@@ -618,7 +715,7 @@ export async function renderProtectionSetup(root, chatID, chat = {}) {
         ));
       }
       if (showRaidPreview) {
-        section.card.append(textElement("span", "15 joins / 60 sec par raid trigger ho sakta hai; genuine join burst bhi affect ho sakta hai.", "ng-setup-chip ng-setup-chip-amber"));
+        section.card.append(textElement("span", state.reviewValues.get("antiraid.auto_threshold") + " joins / 60 sec par raid trigger ho sakta hai; genuine join burst bhi affect ho sakta hai.", "ng-setup-chip ng-setup-chip-amber"));
         section.card.append(textElement("p", "Raid duration: " + duration(original.get("antiraid.raid_time")?.value) + " (current)", "ng-setup-muted"));
         section.card.append(textElement("p", "New-member ban duration: " + duration(original.get("antiraid.raid_action_time")?.value) + " (current)", "ng-setup-muted"));
         const info = document.createElement("div");
@@ -626,7 +723,7 @@ export async function renderProtectionSetup(root, chatID, chat = {}) {
         info.append(svgIcon("info"), textElement("span", "Antiraid ke liye Redis chahiye.", "ng-setup-muted"));
         section.card.append(info);
       }
-      root.append(section.wrap);
+      detailsBody.append(section.wrap);
       shown += rows.length;
     }
 
@@ -641,12 +738,9 @@ export async function renderProtectionSetup(root, chatID, chat = {}) {
     actionBar(root, [
       { label: "Back", variant: "secondary", onClick: wizardBack },
       {
-        label: pendingCount > 0 ? "Confirm & apply" : "Back to result",
+        label: pendingCount > 0 ? "Confirm & apply" : (state.preset === "custom" && !state.presetSaved ? "Save preset" : "Back to result"),
         variant: "primary",
-        onClick: () => {
-          if (pendingCount > 0) void apply(false);
-          else { state.step = 4; draw(); }
-        },
+        onClick: () => void apply(false),
       },
     ]);
   }
@@ -667,6 +761,11 @@ export async function renderProtectionSetup(root, chatID, chat = {}) {
       textElement("span", Object.keys(state.failed).length + " failed", "ng-setup-chip ng-setup-chip-failed"),
     );
     root.append(chips);
+    if (state.presetNote) {
+      const note = glassCard();
+      note.append(textElement("strong", state.presetNote.title, "ng-setup-access-title"), textElement("p", state.presetNote.detail, "ng-setup-muted"));
+      root.append(note);
+    }
 
     for (const item of resultGroups()) {
       const section = groupCard(item.group.label, item.group.description);
@@ -738,11 +837,28 @@ export async function renderProtectionSetup(root, chatID, chat = {}) {
     }
   }
 
+  // The custom level is also kept as a private preset, once the settings are in place.
+  async function saveCustomPreset() {
+    if (state.preset !== "custom" || state.presetSaved || Object.keys(state.failed).length > 0) return;
+    const name = cleanCustomName(state.customName);
+    try {
+      await api("chats/" + encodeURIComponent(chatID) + "/custom-presets", {
+        method: "POST",
+        body: { name, changes: presetPayload(Object.fromEntries(state.reviewValues)) },
+      });
+      state.presetSaved = true;
+      state.presetNote = { title: "Preset save ho gaya: " + name, detail: "Isse Security Center ke My custom security presets mein dobara apply kar sakte ho." };
+    } catch (error) {
+      state.presetNote = { title: "Settings lag gayi, par preset save nahi hua", detail: error.message || "Dobara try karo." };
+    }
+  }
+
   async function apply(retryOnly) {
     const pending = retryOnly
       ? new Map(Array.from(state.targetChanges).filter(([key]) => Object.prototype.hasOwnProperty.call(state.failed, key)))
       : new Map(Array.from(state.targetChanges).filter(([key]) => !state.saved.includes(key)));
     if (!pending.size) {
+      await saveCustomPreset();
       state.step = 4;
       draw();
       return;
@@ -759,6 +875,7 @@ export async function renderProtectionSetup(root, chatID, chat = {}) {
       }
     }
     await verifyTargets(patchErrors);
+    await saveCustomPreset();
     state.undo = null;
     state.step = 4;
     draw();
@@ -817,8 +934,8 @@ export async function renderProtectionSetup(root, chatID, chat = {}) {
   function draw() {
     clear(root);
     root.classList.add("ng-setup-page");
-    if (state.step === 1) renderAccess();
-    else if (state.step === 2) renderLevels();
+    if (state.step === 1) renderLevels();
+    else if (state.step === 2) renderFeatures();
     else if (state.step === 3) renderReview();
     else renderResult();
   }
