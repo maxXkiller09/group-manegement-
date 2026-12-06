@@ -6,7 +6,7 @@ import { renderSettings } from "./screens/settings.js?v=2026.12.03-custom-preset
 import { renderTimeline } from "./screens/timeline.js?v=2026.11.16-bootfix1";
 import { renderWarnings } from "./screens/warnings.js?v=2026.11.16-bootfix1";
 import { renderReferrals } from "./screens/referrals.js?v=2026.12.02-no-external-invite1";
-import { renderProtectionSetup } from "./screens/protection-setup.js?v=2026.11.18-preset1";
+import { renderProtectionSetup } from "./screens/protection-setup.js?v=2026.12.05-simple-setup1";
 import { renderCommands } from "./screens/commands.js?v=2026.11.17-backstack1";
 export const sections=[
 {key:"overview",label:"Group Overview",description:"Group health, member activity and recent actions",render:renderOverview},
